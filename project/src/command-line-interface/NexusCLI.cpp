@@ -59,6 +59,11 @@ static int RunNexusCLI()
 		WARNING_LOG( "Failed to initialize Core script module\n" );
 		return -1;
 	}
+	if (!soundEngine->InitializeSoundEngine())
+	{
+		WARNING_LOG( "Failed to initialize SoundEngine \n" );
+		return -1;
+	}
 
 	std::string message = "";
 	while( message != "exit" )
@@ -67,6 +72,13 @@ static int RunNexusCLI()
 		if( !std::getline( std::cin, message ) )
 		{
 			break; // stdin closed (EOF)
+		}
+
+		if (message == "hot-reload")
+		{
+			PEEK_PYTHON_LOG;
+			core->CompileCoreScript();
+			continue;
 		}
 
 		std::string host = message.substr( 0, message.find( ' ' ) ); // server or core

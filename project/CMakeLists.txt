@@ -48,7 +48,8 @@ if (DEFINED ENV{WWISEVERSION})
   set (WWISE_SDK_PATH "C:/Program Files/Audiokinetic/Wwise$ENV{WWISEVERSION}/SDK") # Wwise version should fit the format MAJOR.MINOR.PATCH.BUILD. See the AK Launcher for the full version number
   set (WWISE_INCLUDE_PATH "C:/Program Files/Audiokinetic/Wwise$ENV{WWISEVERSION}/SDK/include") # Wwise version should fit the format MAJOR.MINOR.PATCH.BUILD. See the AK Launcher for the full version number
   set (WWISE_SAMPLE_PATH "C:/Program Files/Audiokinetic/Wwise$ENV{WWISEVERSION}/SDK/samples") # Wwise version should fit the format MAJOR.MINOR.PATCH.BUILD. See the AK Launcher for the full version number
-  set (WWISE_LIB_PATH_WIN "C:/Program Files/Audiokinetic/Wwise$ENV{WWISEVERSION}/SDK/x64_vc180") # Wwise version should fit the format MAJOR.MINOR.PATCH.BUILD. See the AK Launcher for the full version number
+  
+  set (WWISE_LIB_PATH_WIN "C:/Program Files/Audiokinetic/Wwise$ENV{WWISEVERSION}/SDK/x64_vc170") # Wwise version should fit the format MAJOR.MINOR.PATCH.BUILD. See the AK Launcher for the full version number
   set (WWISE_LIB_PATH_LNX "C:/Program Files/Audiokinetic/Wwise$ENV{WWISEVERSION}/SDK/Linux_x64") # Wwise version should fit the format MAJOR.MINOR.PATCH.BUILD. See the AK Launcher for the full version number
   set (WWISE_LIB_PATH_MAC "C:/Program Files/Audiokinetic/Wwise$ENV{WWISEVERSION}/SDK/Mac_Xcode2700") # Wwise version should fit the format MAJOR.MINOR.PATCH.BUILD. See the AK Launcher for the full version number
 else()
@@ -92,6 +93,11 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 set(SCRIPT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/script/")
 set(SCRIPT_DEFAULT_NAME "default-nmsconfig")
 set(SCRIPT_FILE_EXTENSION ".nxs")
+set(NMS_DEFAULT_SCRIPT ${SCRIPT_DIRECTORY}${SCRIPT_DEFAULT_NAME}${SCRIPT_FILE_EXTENSION})
+if (NOT EXISTS(${NMS_DEFAULT_SCRIPT}))
+	file(WRITE "${NMS_DEFAULT_SCRIPT}" "# Default Script file for the Nexus Mixing System\n")
+endif()
+
 
 # File format hash: SHA-256 of the unsubstituted template, truncated to 32 bits so it is a valid
 # JSON number (and fits a uint32). The substituted copy is written to the build dir.
@@ -154,7 +160,35 @@ internal static class BuildDefines
 endif()
 
 message("")
-find_program(Python3 NAMES python3 python REQUIRED)
+# ---- Bundled Python (python-build-standalone): built against AND shipped in <bin>/python
+# Bump both values together from https://github.com/astral-sh/python-build-standalone/releases
+set(NMS_PYTHON_VERSION "3.14.0"   CACHE STRING "CPython version to bundle")
+set(NMS_PYTHON_PBS_TAG "20251014" CACHE STRING "python-build-standalone release tag containing NMS_PYTHON_VERSION")
+if (WIN32)
+	set(_pbs_triple "x86_64-pc-windows-msvc")
+else()
+	set(_pbs_triple "x86_64-unknown-linux-gnu")
+endif()
+FetchContent_Declare(nms_python
+	URL "https://github.com/astral-sh/python-build-standalone/releases/download/${NMS_PYTHON_PBS_TAG}/cpython-${NMS_PYTHON_VERSION}%2B${NMS_PYTHON_PBS_TAG}-${_pbs_triple}-install_only.tar.gz"
+	DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(nms_python)
+
+set(NMS_PYTHON_ROOT "${nms_python_SOURCE_DIR}")
+if (WIN32)
+	set(NMS_PYTHON_EXE "${NMS_PYTHON_ROOT}/python.exe")
+else()
+	set(NMS_PYTHON_EXE "${NMS_PYTHON_ROOT}/bin/python3")
+	# Binaries in <bin> find libpython in <bin>/python/lib
+	set(CMAKE_BUILD_RPATH   "$ORIGIN/python/lib")
+	set(CMAKE_INSTALL_RPATH "$ORIGIN/python/lib")
+endif()
+if (NOT EXISTS "${NMS_PYTHON_EXE}")
+	message(FATAL_ERROR "Bundled Python not found at ${NMS_PYTHON_EXE}")
+endif()
+# FindPython and pybind11 both honour this, so headers and libs come from the bundle
+set(Python_EXECUTABLE "${NMS_PYTHON_EXE}" CACHE FILEPATH "Bundled Python" FORCE)
+set(Python3 "${NMS_PYTHON_EXE}")   # used by the generator.py step below
 if (Python3)
 	message(STATUS "Python3 found: ${Python3}")
 	execute_process(
@@ -168,7 +202,38 @@ endif()
 message("")
 
 find_package(Python COMPONENTS Interpreter Development REQUIRED)
-find_package(pybind11 CONFIG REQUIRED)
+# Make pybind11 use the Python found above (the bundle), not its legacy FindPythonLibsNew search
+set(PYBIND11_FINDPYTHON ON CACHE BOOL "" FORCE)
+include(FetchContent)
+FetchContent_Declare(pybind11
+    GIT_REPOSITORY https://github.com/pybind/pybind11.git
+    GIT_TAG v2.13.6)
+FetchContent_MakeAvailable(pybind11)
+
+# ---- Bundled Python runtime: copied to <bin>/python before anything that links nms_python builds
+set(NMS_BIN_DIR "$<TARGET_FILE_DIR:NexusMixingCLI>")   # exe, DLLs and the C# app all land here
+# Optional: pip-install requirements.txt into the bundle before it's copied
+set(_py_pip "")
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/requirements.txt")
+	set(_py_pip COMMAND "${NMS_PYTHON_EXE}" -m pip install -q --disable-pip-version-check
+		-r "${CMAKE_CURRENT_SOURCE_DIR}/requirements.txt")
+endif()
+# Windows: the loader looks next to the exe, so python3XX.dll must sit there too
+set(_py_dlls "")
+if (WIN32)
+	set(_py_dlls COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+		"${NMS_PYTHON_ROOT}/python${Python_VERSION_MAJOR}${Python_VERSION_MINOR}.dll"
+		"${NMS_PYTHON_ROOT}/python3.dll" "${NMS_BIN_DIR}")
+endif()
+add_custom_target(nms_python_runtime
+	${_py_pip}
+	COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${NMS_PYTHON_ROOT}" "${NMS_BIN_DIR}/python"
+	${_py_dlls}
+	COMMENT "Bundling Python ${NMS_PYTHON_VERSION} into <bin>/python")
+# Link this to get the bundle built first plus the home define (no Python::Python, so pymodules can use it)
+add_library(nms_python INTERFACE)
+target_compile_definitions(nms_python INTERFACE NMS_PYTHON_HOME_REL="python")
+add_dependencies(nms_python nms_python_runtime)
 
 # Enable Hot Reload for MSVC compilers if supported.
 if (POLICY CMP0141)
@@ -273,12 +338,24 @@ function(nms_add_library name class)
 		${ASIOSDK_SOURCE} 
 		${VST3_MODULE_SOURCE}
 	)
+	string(TOLOWER "${class}" class_lower)
+	pybind11_add_module(${class_lower}pymodule src/${name}/private/${class}.cpp)
+	target_link_libraries(${class_lower}pymodule PRIVATE nms_python)
 	foreach(kind SHARED STATIC)
 		set(target nms_${name})
+		string(TOUPPER "${name}" name_upper)
 		if ("${kind}" STREQUAL "STATIC")
 			set(target nms_${name}_static)
 		endif()
+
 		add_library(${target} ${kind} ${sources})
+
+		if ("${kind}" STREQUAL "STATIC")
+			target_compile_definitions(${target} PUBLIC NEXUS_${name_upper}_STATIC)
+		else()
+			target_compile_definitions(${target} PRIVATE NEXUS_${name_upper}_EXPORT)
+		endif()
+
 		target_include_directories(${target}
 			PUBLIC  
 			${CMAKE_CURRENT_SOURCE_DIR}/src/${name}/public
@@ -304,13 +381,13 @@ function(nms_add_library name class)
 		if (UNIX)
 			target_link_libraries(${target} PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
 		endif()
+		target_link_libraries(${target} PRIVATE nms_python)
 		target_compile_features(${target} PUBLIC cxx_std_20)
 		target_compile_definitions(${target} PRIVATE NEXUS_SCRIPT_MODULE_ID=nms_${name})
-		string(TOUPPER "${name}" name_upper)
-		target_compile_definitions(${target} PRIVATE NEXUS_${name_upper}_EXPORTS)
+		
 		target_compile_definitions(${target} PUBLIC "SCRIPT_OUTPUT_DIRECTORY=R\"(${SCRIPT_DIRECTORY})\"")
 		target_compile_definitions(${target} PRIVATE "DEFAULT_SCRIPT_PATH=R\"(${SCRIPT_DIRECTORY}${SCRIPT_DEFAULT_NAME}${SCRIPT_FILE_EXTENSION})\"")
-		find_program(PYTHON_EXECUTABLE python3)
+		set(PYTHON_EXECUTABLE "${NMS_PYTHON_EXE}")
 		target_compile_definitions(${target} PRIVATE PYTHONDIR=${PYTHON_EXECUTABLE})
 		set_target_properties(${target} PROPERTIES CXX_STANDARD 20)
 		target_compile_definitions(${target} PRIVATE IEEE754_64FLOAT=1)
@@ -440,12 +517,12 @@ else()
 endif()
 
 target_link_libraries(NexusMixingCLI PRIVATE
-nms_common_static
+	nms_common_static
 	nms_soundengine_static
 	nms_controlsurface_static
 	nms_network_static
-	
 	pybind11::embed
+	nms_python
 )
 
 # Pre-build step (intentionally empty)

@@ -1,14 +1,6 @@
 #pragma once
 #include "NexusCommon.h"
 
-#ifndef NEXUSCORE_API
-#ifdef NEXUS_COMMON_EXPORTS
-#define NEXUSCORE_API __declspec(dllexport)
-#else
-#define NEXUSCORE_API __declspec(dllimport)
-#endif
-#endif
-
 // The core is the module loaded alongside the desktop application. 
 class NEXUSCORE_API NexusCore : public NexusScriptModule
 {

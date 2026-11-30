@@ -1,4 +1,5 @@
 #include "NexusServer.h"
+#include "common/public/NexusPythonRuntime.h"
 
 PYBIND11_EMBEDDED_MODULE( nms_server, pyModule )
 {}
@@ -38,7 +39,7 @@ bool NexusServer::InitializeInterpreter()
 		return true;
 	}
 
-	python::initialize_interpreter();
+	NexusInitializePythonInterpreter();
 	m_bInterpreterInitialized = true;
 
 	python::module_ sys = python::module_::import( "sys" );

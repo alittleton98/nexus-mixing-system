@@ -21,13 +21,24 @@
 #include <cstring>
 #include "common.h"
 
+
+#ifndef NEXUSCORE_API
+	#ifdef NEXUS_COMMON_STATIC
+		#define NEXUSCORE_API
+	#elif defined(NEXUS_COMMON_EXPORT)
+		#define NEXUSCORE_API __declspec(dllexport)
+	#else
+		#define NEXUSCORE_API __declspec(dllimport)
+	#endif
+#endif
+
 namespace python = pybind11;
 
 #define INITIALIZE_PYTHON_INTERPRETER python::initialize_interpreter()
 #define FINALIZE_PYTHON_INTERPRETER python::finalize_interpreter()
 #define START_PYTHON if (!Py_IsInitialized()) { ERROR_LOG("Python script section trying to execute without an interpreter running"); } else { std::optional<python::scoped_interpreter> guard; python::gil_scoped_acquire gInterpreterLock; 
 #define END_PYTHON }
-#define PEEK_PYTHON_LOG try {python::object pyStdout = python::module_::import("sys").attr("stdout"); if (!pyStdout.is_none())pyStdout.attr("flush")();}catch( std::exception& exception){fprintf(stderr, "> Python log flush failed: %s\n", exception.what());ERROR_LOG("Error occurred while flushing Python log");}
+#define PEEK_PYTHON_LOG try {python::object pyStdout = python::module_::import("sys").attr("stdout"); if (!pyStdout.is_none()){ pyStdout.attr("flush")();}}catch( std::exception& exception){fprintf(stderr, "> Python log flush failed: %s\n", exception.what());ERROR_LOG("Error occurred while flushing Python log");}
 #define SCRIPT_SANITY_CHECK "OnSanityCheck"
 #define MODULE_API_START(name) namespace name {
 #define MODULE_API_END }
@@ -38,7 +49,7 @@ namespace python = pybind11;
 
 class NexusScriptInterpreter;
 
-class NexusScriptModule
+class NEXUSCORE_API NexusScriptModule
 {
 public:
 	NexusScriptModule() = default;

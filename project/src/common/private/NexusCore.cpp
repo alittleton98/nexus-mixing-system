@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <cstdio>
 #include <iostream>
+#include "NexusPythonRuntime.h"
 
 
 NexusCore NexusCore::globalCore;
@@ -24,7 +25,7 @@ bool NexusCore::InitializeCore( std::string CoreScriptPath )
 		}
 	}
 	m_CoreScriptPath = CoreScriptPath;
-	python::initialize_interpreter();
+	NexusInitializePythonInterpreter();
 #if NEXUS_PLATFORM_WINDOWS
 	// A GUI-subsystem executable has no std handles when Python starts, so sys.stdout/stderr come up as None.
 	// Point them at the console so print() and flush() work.
@@ -136,6 +137,7 @@ bool NexusCore::ShutdownScriptModule()
 // compile the for the core
 bool NexusCore::CompileCoreScript()
 {
+	DISPLAY_LOG("Hot-Compiling  Core Script");
 	if( m_CoreScriptPath.length() < 1 )
 	{
 		ERROR_LOG( "No Core script provided. This should at least be the default path" );
@@ -189,7 +191,7 @@ bool NexusCore::CompileCoreScript()
 void NexusCore::CallScriptFunction( std::string FunctionName )
 {
 	START_PYTHON;
-	CompileCoreScript();
+	//CompileCoreScript();
 	if( !python::hasattr( m_SelfPythonModule, FunctionName.c_str() ) )
 	{
 		WARNING_LOG( std::format( "Failed to run function {}() in Core script module", FunctionName.c_str() ).c_str() );

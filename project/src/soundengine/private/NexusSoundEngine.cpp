@@ -38,10 +38,11 @@ bool NexusSoundEngine::InitializeSoundEngine()
 	{
 		return false;
 	}
-	python::module_ userScriptModule = core->m_UserPythonModule;
+	python::module_ userScriptModule = core->m_SelfPythonModule;
 
 	SCRIPT_EVENT( "initialize_sound_engine", userScriptModule );
-	SCRIPT_EVENT_RET_VALUE( std::string, "set_channel_strip_plugin", userScriptModule );
+	//SCRIPT_EVENT_RET_VALUE( std::string, "set_channel_strip_plugin", userScriptModule );
+	PEEK_PYTHON_LOG;
 
 	// The Wwise sound engine is part of the sound engine module and comes up before the hardware I/O
 	if( !InitializeInteractiveSoundEngine() )
