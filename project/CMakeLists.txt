@@ -306,6 +306,8 @@ function(nms_add_library name class)
 		endif()
 		target_compile_features(${target} PUBLIC cxx_std_20)
 		target_compile_definitions(${target} PRIVATE NEXUS_SCRIPT_MODULE_ID=nms_${name})
+		string(TOUPPER "${name}" name_upper)
+		target_compile_definitions(${target} PRIVATE NEXUS_${name_upper}_EXPORTS)
 		target_compile_definitions(${target} PUBLIC "SCRIPT_OUTPUT_DIRECTORY=R\"(${SCRIPT_DIRECTORY})\"")
 		target_compile_definitions(${target} PRIVATE "DEFAULT_SCRIPT_PATH=R\"(${SCRIPT_DIRECTORY}${SCRIPT_DEFAULT_NAME}${SCRIPT_FILE_EXTENSION})\"")
 		find_program(PYTHON_EXECUTABLE python3)
@@ -330,9 +332,10 @@ nms_add_library(common NexusCommon )
 
 target_include_directories(nms_soundengine PUBLIC "${WWISE_INCLUDE_PATH}" "${WWISE_SAMPLE_PATH}" "${WWISE_SAMPLE_PATH}/SoundEngine/Common")
 target_include_directories(nms_soundengine_static PUBLIC "${WWISE_INCLUDE_PATH}" "${WWISE_SAMPLE_PATH}" "${WWISE_SAMPLE_PATH}/SoundEngine/Common")
-target_sources(nms_soundengine PUBLIC ${WWISE_INTEGRATION_SOURCES} ${WWISE_PLATFORM_SOURCES})
+target_sources(nms_soundengine PUBLIC ${WWISE_INTEGRATION_SOURCES} ${WWISE_PLATFORM_SOURCES} )
 target_sources(nms_soundengine_static PUBLIC ${WWISE_INTEGRATION_SOURCES} ${WWISE_PLATFORM_SOURCES})
 target_link_libraries(nms_soundengine_static PRIVATE nms_common_static)
+target_link_libraries(nms_soundengine PRIVATE nms_common)
 
 
 
@@ -437,10 +440,11 @@ else()
 endif()
 
 target_link_libraries(NexusMixingCLI PRIVATE
+nms_common_static
 	nms_soundengine_static
 	nms_controlsurface_static
 	nms_network_static
-	nms_common_static
+	
 	pybind11::embed
 )
 

@@ -7,6 +7,9 @@
 #include "AK/SoundEngine/Common/AkStreamMgrModule.h"
 #include "AK/Comm/AkCommunication.h"
 #include "AK/IBytes.h"
+#include "AK/SoundEngine/Common/AkQueryParameters.h"
+#include "AK/SpatialAudio/Common/AkSpatialAudio.h"
+#include "AK/Tools/Common/AkMonitorError.h"
 #if WIN32
 #include "SoundEngine/Win32/AkDefaultIOHookDeferred.h"
 #else
@@ -34,6 +37,11 @@
 
 #include "RtMidi.h"
 
+#include <atomic>
+#include <mutex>
+#include <unordered_map>
+#include <unordered_set>
+
 #include "common/public/NexusCommon.h"
 #include "NxsChannelStrip.h"
 #include "common.h"
@@ -59,6 +67,10 @@ namespace NexusSoundEngineCallbacks
 #define MAX_OUTPUT_CHANNELS 512
 #define DEFAULT_SAMPLERATE 48000
 #define ASIO_DEVICE_DEFAULT_CHANNELS 512
+// Game object used when a call is not bound to a specific emitter (matches DUMMY_GAMEOBJ in the Wwise UE plugin)
+#define NXS_WWISE_GLOBAL_GAMEOBJECT ((AkGameObjectID)0x2)
+// Interval of the Wwise update thread that calls AK::SoundEngine::RenderAudio (the UE plugin does this every engine tick)
+#define NXS_WWISE_UPDATE_INTERVAL_MS 16
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
@@ -83,11 +95,16 @@ namespace ChannelStripColors
 	const int64_t Default_Purple = 0xFF8E29CC;
 }
 
+// Owns the Wwise low-level IO hook (defined in NxsWwiseSoundEngine.cpp so the SDK sample headers stay private)
+struct NxsWwiseIOHook;
+
 // Sound Engine class that serves as the host for the VST3 plugins, controller for the ASIO device, and Wwise Sound Engine API
 class NexusSoundEngine : public Vst::IHostApplication, public NexusScriptModule
 {
 public:
 	NexusSoundEngine();
+	// Stops the Wwise update thread if the engine was never shut down (a joinable std::thread would terminate the process)
+	~NexusSoundEngine();
 	static NexusSoundEngine globalSoundEngine;
 	static NexusSoundEngine* Get() { return &NexusSoundEngine::globalSoundEngine; };
 
@@ -124,7 +141,7 @@ public:
 	bool LoadSignalChainPlugins();
 
 	// Sound Engine Loop
-	void SoundEngineLoopFunc( float deltaTime );
+	bool SoundEngineLoopFunc( float deltaTime );
 
 // API Controls
 public:
@@ -133,50 +150,160 @@ public:
 	bool RemoveChannelFromDesk( int Index );
 	bool SetupMasteringBus( int ChannelCount = 2 );
 
-	// Wwise Sound Engine and Spatial Audio Environment Setup and Teardown
-	bool SetupWwiseSoundEngine();
-	bool SetGeometry();
-	bool SetGeometryInstance();
-	bool RemoveGeometrySet();
-	bool RemoveGeometryInstance();
-	bool AddRoom();
-	bool RemoveRoom();
-	bool SetImageSource();
-	bool RemoveImageSource();
-	bool ClearImageSources();
+	// ---------------------------------------------------------------------------------------------
+	// Wwise runtime API. Mirrors the runtime surface of FAkAudioDevice in the Wwise Unreal plugin,
+	// with Unreal objects (AActor / UAkComponent / UAkAudioEvent...) replaced by Wwise IDs and names.
+	// Functions that are void in the plugin return bool here (true = the call reached the sound engine).
+	// ---------------------------------------------------------------------------------------------
 
-	// Wwise Runtime Emitter controls
-	bool AddDefaultListener();
-	bool RemoveDefaultListener();
-	bool LoadWwiseSoundBank();
-	bool RegisterGameObject();
-	bool UnregisterGameObject();
-	bool SetListenerPosition();
-	bool SetGameObjectPosition();
-	bool SetGameObjectMultiposition();
-	bool SetGameObjectInSpatialAudioRoom();
-	bool SetAuxSends();
-	bool SetDistanceProbe();
-	bool SetAttenuationScalingFactor();
+	// Lifecycle (FAkAudioDevice::Init / EnsureInitialized / Update / Teardown)
+	bool IsInteractiveSoundEngineInitialized() const { return m_bWwiseInitialized; }
+	// Sets the SoundBank base path and loads Init.bnk. Call after InitializeInteractiveSoundEngine
+	bool SetupWwiseSoundEngine( const std::string& SoundBankBasePath, const std::string& Language = "English(US)" );
+	// Submits queued commands to the sound engine. Called by the update thread; safe to call manually
+	bool UpdateInteractiveSoundEngine( float DeltaTime );
+	bool Suspend( bool bRenderAnyway = false );
+	bool WakeupFromSuspend();
+	bool SetLocalOutput();
+	bool SetBasePath( const std::string& BasePath );
+	std::string GetBasePath() const { return m_WwiseBasePath; }
 
-	// Wwise Runtime Playback and Parameter Controls
-	bool PostAudioEvent();
-	bool StopPlayingID();
-	bool PausePlayingID();
-	bool StopAllSound();
-	bool StopGameObject();
-	bool PauseGameObject();
-	bool SetRealTimeParameterValue();
-	bool SetRealTimeParameterValueOnPlayingID();
-	bool SetSwitchValue();
-	bool SetStatevalue();
-	bool SeekOnEvent();
-	bool PostTrigger();
+	// SoundBanks and media
+	AKRESULT LoadBank( const std::string& BankName, AkBankID& OutBankID );
+	AKRESULT LoadBank( const std::string& BankName, AkBankCallbackFunc BankCallback, void* Cookie, AkBankID& OutBankID );
+	AKRESULT LoadBankFromMemory( const void* MemoryPtr, AkUInt32 MemorySize, AkBankID& OutBankID, AkBankType& OutBankType );
+	AKRESULT UnloadBank( const std::string& BankName );
+	AKRESULT UnloadBank( const std::string& BankName, AkBankCallbackFunc BankCallback, void* Cookie );
+	AKRESULT UnloadBankFromMemory( AkBankID BankID, const void* MemoryPtr );
+	AKRESULT UnloadBankFromMemoryAsync( AkBankID BankID, const void* MemoryPtr, AkBankCallbackFunc BankCallback, void* Cookie, AkUInt32 BankType );
+	bool ClearSoundBanksAndMedia();
+	AKRESULT SetMedia( AkSourceSettings* SourceSettings, AkUInt32 NumSourceSettings );
+	AKRESULT TryUnsetMedia( AkSourceSettings* SourceSettings, AkUInt32 NumSourceSettings, AKRESULT* OutUnsetResults = nullptr );
+	static AkUInt32 GetShortIDFromString( const std::string& InString );
 
+	// Localization
+	std::string GetCurrentAudioCulture() const;
+	std::string GetDefaultLanguage() const;
+	bool SetCurrentAudioCulture( const std::string& WwiseLanguage );
 
+	// Events
+	AkPlayingID PostEvent( const std::string& EventName, AkGameObjectID GameObjectID = NXS_WWISE_GLOBAL_GAMEOBJECT, AkUInt32 CallbackMask = 0, AkCallbackFunc Callback = nullptr, void* Cookie = nullptr );
+	AkPlayingID PostEvent( AkUniqueID EventID, AkGameObjectID GameObjectID = NXS_WWISE_GLOBAL_GAMEOBJECT, AkUInt32 CallbackMask = 0, AkCallbackFunc Callback = nullptr, void* Cookie = nullptr );
+	// Posts on a transient game object placed at the location. The object is unregistered when the event ends
+	AkPlayingID PostEventAtLocation( const std::string& EventName, const AkSoundPosition& Position, AkUInt32 CallbackMask = 0, AkCallbackFunc Callback = nullptr, void* Cookie = nullptr );
+	AkPlayingID PostEventAtLocation( AkUniqueID EventID, const AkSoundPosition& Position, AkUInt32 CallbackMask = 0, AkCallbackFunc Callback = nullptr, void* Cookie = nullptr );
+	AKRESULT ExecuteActionOnEvent( AkUniqueID EventID, AK::SoundEngine::AkActionOnEventType ActionType, AkGameObjectID GameObjectID = AK_INVALID_GAME_OBJECT,
+								   AkTimeMs TransitionDuration = 0, AkCurveInterpolation FadeCurve = AkCurveInterpolation_Linear, AkPlayingID PlayingID = AK_INVALID_PLAYING_ID );
+	bool ExecuteActionOnPlayingID( AK::SoundEngine::AkActionOnEventType ActionType, AkPlayingID PlayingID, AkTimeMs TransitionDuration = 0, AkCurveInterpolation FadeCurve = AkCurveInterpolation_Linear );
+	AKRESULT SeekOnEvent( const std::string& EventName, AkGameObjectID GameObjectID, AkReal32 Percent, bool bSeekToNearestMarker = false, AkPlayingID PlayingID = AK_INVALID_PLAYING_ID );
+	AKRESULT SeekOnEvent( AkUniqueID EventID, AkGameObjectID GameObjectID, AkReal32 Percent, bool bSeekToNearestMarker = false, AkPlayingID PlayingID = AK_INVALID_PLAYING_ID );
+	bool CancelEventCallbackCookie( void* Cookie );
+	bool CancelEventCallback( AkPlayingID PlayingID );
+	bool IsPlayingIDActive( AkUniqueID EventID, AkPlayingID PlayingID );
+	bool IsEventIDActive( AkUniqueID EventID );
+	bool StopEventID( AkUniqueID EventID );
 
-	// Wwise Comms and Information
-	bool SendSoundEngineMessage();
+	// Playback control
+	bool StopAllSounds();
+	bool StopGameObject( AkGameObjectID GameObjectID );
+	bool StopPlayingID( AkPlayingID PlayingID, AkTimeMs TransitionDuration = 0, AkCurveInterpolation FadeCurve = AkCurveInterpolation_Linear );
+	bool PausePlayingID( AkPlayingID PlayingID, AkTimeMs TransitionDuration = 0, AkCurveInterpolation FadeCurve = AkCurveInterpolation_Linear );
+	bool ResumePlayingID( AkPlayingID PlayingID, AkTimeMs TransitionDuration = 0, AkCurveInterpolation FadeCurve = AkCurveInterpolation_Linear );
+	bool PauseGameObject( AkGameObjectID GameObjectID, AkTimeMs TransitionDuration = 0, AkCurveInterpolation FadeCurve = AkCurveInterpolation_Linear );
+	bool ResumeGameObject( AkGameObjectID GameObjectID, AkTimeMs TransitionDuration = 0, AkCurveInterpolation FadeCurve = AkCurveInterpolation_Linear );
+
+	// Game parameters, states, switches and triggers
+	AKRESULT SetRTPCValue( const std::string& RtpcName, AkRtpcValue Value, AkInt32 InterpolationTimeMs = 0, AkGameObjectID GameObjectID = AK_INVALID_GAME_OBJECT );
+	AKRESULT SetRTPCValue( AkRtpcID RtpcID, AkRtpcValue Value, AkInt32 InterpolationTimeMs = 0, AkGameObjectID GameObjectID = AK_INVALID_GAME_OBJECT );
+	AKRESULT SetRTPCValueByPlayingID( AkRtpcID RtpcID, AkRtpcValue Value, AkPlayingID PlayingID, AkInt32 InterpolationTimeMs = 0 );
+	AKRESULT GetRTPCValue( const std::string& RtpcName, AkGameObjectID GameObjectID, AkPlayingID PlayingID, AkRtpcValue& OutValue, AK::SoundEngine::Query::RTPCValue_type& InOutValueType );
+	AKRESULT GetRTPCValue( AkRtpcID RtpcID, AkGameObjectID GameObjectID, AkPlayingID PlayingID, AkRtpcValue& OutValue, AK::SoundEngine::Query::RTPCValue_type& InOutValueType );
+	AKRESULT ResetRTPCValue( const std::string& RtpcName, AkGameObjectID GameObjectID = AK_INVALID_GAME_OBJECT, AkInt32 InterpolationTimeMs = 0 );
+	AKRESULT ResetRTPCValue( AkRtpcID RtpcID, AkGameObjectID GameObjectID = AK_INVALID_GAME_OBJECT, AkInt32 InterpolationTimeMs = 0 );
+	AKRESULT SetState( const std::string& StateGroup, const std::string& State );
+	AKRESULT SetState( AkStateGroupID StateGroup, AkStateID State );
+	AKRESULT SetSwitch( const std::string& SwitchGroup, const std::string& SwitchState, AkGameObjectID GameObjectID );
+	AKRESULT SetSwitch( AkSwitchGroupID SwitchGroup, AkSwitchStateID SwitchState, AkGameObjectID GameObjectID );
+	AKRESULT PostTrigger( const std::string& Trigger, AkGameObjectID GameObjectID );
+	AKRESULT PostTrigger( AkTriggerID TriggerID, AkGameObjectID GameObjectID );
+
+	// Game objects and listeners (FAkAudioDevice::RegisterComponent / SetPosition / SetListeners...)
+	AKRESULT RegisterGameObject( AkGameObjectID GameObjectID, const std::string& Name = "" );
+	AKRESULT UnregisterGameObject( AkGameObjectID GameObjectID );
+	AKRESULT SetGameObjectPosition( AkGameObjectID GameObjectID, const AkSoundPosition& Position );
+	AKRESULT SetGameObjectPosition( AkGameObjectID GameObjectID, AkReal64 X, AkReal64 Y, AkReal64 Z,
+									AkReal32 FrontX = 0.f, AkReal32 FrontY = 0.f, AkReal32 FrontZ = 1.f,
+									AkReal32 TopX = 0.f, AkReal32 TopY = 1.f, AkReal32 TopZ = 0.f );
+	AKRESULT SetListenerPosition( AkGameObjectID ListenerID, const AkSoundPosition& Position );
+	AKRESULT SetMultiplePositions( AkGameObjectID GameObjectID, const std::vector<AkSoundPosition>& Positions,
+								   AK::SoundEngine::MultiPositionType MultiPositionType = AK::SoundEngine::MultiPositionType_MultiDirections );
+	AKRESULT SetMultiplePositions( AkGameObjectID GameObjectID, const std::vector<AkChannelEmitter>& Emitters, AK::SoundEngine::MultiPositionType MultiPositionType = AK::SoundEngine::MultiPositionType_MultiDirections );
+	AKRESULT SetListeners( AkGameObjectID EmitterID, const std::vector<AkGameObjectID>& Listeners );
+	AKRESULT AddDefaultListener( AkGameObjectID ListenerID );
+	AKRESULT RemoveDefaultListener( AkGameObjectID ListenerID );
+	bool SetSpatialAudioListener( AkGameObjectID ListenerID );
+	AKRESULT SetAuxSends( AkGameObjectID GameObjectID, const std::vector<AkAuxSendValue>& AuxSendValues );
+	AKRESULT SetDistanceProbe( AkGameObjectID ListenerID, AkGameObjectID DistanceProbeID );
+	AKRESULT SetAttenuationScalingFactor( AkGameObjectID GameObjectID, AkReal32 ScalingFactor );
+	AKRESULT SetGameObjectRadius( AkGameObjectID GameObjectID, AkReal32 OuterRadius, AkReal32 InnerRadius );
+	AKRESULT SetGameObjectOutputBusVolume( AkGameObjectID EmitterID, AkGameObjectID ListenerID, AkReal32 ControlValue );
+	AKRESULT SetObjectObstructionAndOcclusion( AkGameObjectID EmitterID, AkGameObjectID ListenerID, AkReal32 Obstruction, AkReal32 Occlusion );
+	AKRESULT SetMultipleObstructionAndOcclusion( AkGameObjectID EmitterID, AkGameObjectID ListenerID, AkObstructionOcclusionValues* Values, AkUInt32 NumValues );
+
+	// Spatial Audio environment (geometry, rooms, portals, image sources)
+	AKRESULT SetGeometry( AkGeometrySetID GeometrySetID, const AkGeometryParams& Params );
+	AKRESULT SetGeometryInstance( AkGeometryInstanceID GeometryInstanceID, const AkGeometryInstanceParams& Params );
+	AKRESULT RemoveGeometrySet( AkGeometrySetID GeometrySetID );
+	AKRESULT RemoveGeometryInstance( AkGeometryInstanceID GeometryInstanceID );
+	AKRESULT AddRoom( AkRoomID RoomID, const AkRoomParams& RoomParams, const std::string& RoomName = "" );
+	AKRESULT UpdateRoom( AkRoomID RoomID, const AkRoomParams& RoomParams, const std::string& RoomName = "" );
+	AKRESULT RemoveRoom( AkRoomID RoomID );
+	AKRESULT SetInSpatialAudioRoom( AkGameObjectID GameObjectID, AkRoomID RoomID );
+	AKRESULT SetSpatialAudioPortal( AkPortalID PortalID, const AkPortalParams& PortalParams, const std::string& PortalName = "" );
+	AKRESULT RemoveSpatialAudioPortal( AkPortalID PortalID );
+	AKRESULT SetPortalObstructionAndOcclusion( AkPortalID PortalID, AkReal32 Obstruction, AkReal32 Occlusion );
+	AKRESULT SetGameObjectToPortalObstruction( AkGameObjectID GameObjectID, AkPortalID PortalID, AkReal32 Obstruction );
+	AKRESULT SetPortalToPortalObstruction( AkPortalID PortalID0, AkPortalID PortalID1, AkReal32 Obstruction );
+	AKRESULT SetImageSource( AkImageSourceID ImageSourceID, const AkImageSourceSettings& ImageSourceInfo, const std::string& Name,
+							 AkUniqueID AuxBusID = AK_INVALID_AUX_ID, AkGameObjectID GameObjectID = AK_INVALID_GAME_OBJECT );
+	AKRESULT RemoveImageSource( AkImageSourceID ImageSourceID, AkUniqueID AuxBusID = AK_INVALID_AUX_ID, AkGameObjectID GameObjectID = AK_INVALID_GAME_OBJECT );
+	AKRESULT ClearImageSources( AkUniqueID AuxBusID = AK_INVALID_AUX_ID, AkGameObjectID GameObjectID = AK_INVALID_GAME_OBJECT );
+	AKRESULT SetEarlyReflectionsAuxBus( AkGameObjectID GameObjectID, AkAuxBusID AuxBusID );
+	AKRESULT SetEarlyReflectionsVolume( AkGameObjectID GameObjectID, AkReal32 SendVolume );
+	AKRESULT SetReflectionsOrder( AkUInt32 Order, bool bRefreshPaths );
+
+	// Output, busses and effects
+	AKRESULT SetBusConfig( const std::string& BusName, AkChannelConfig Config );
+	AKRESULT SetPanningRule( AkPanningRule PanningRule, AkOutputDeviceID OutputID = 0 );
+	AkOutputDeviceID GetOutputID( const std::string& ShareSet, AkUInt32 DeviceID = 0 );
+	AKRESULT ReplaceMainOutput( const AkOutputSettings& MainOutputSettings );
+	AKRESULT GetSpeakerAngles( std::vector<AkReal32>& OutSpeakerAngles, AkReal32& OutHeightAngle, AkOutputDeviceID OutputID = 0 );
+	AKRESULT SetSpeakerAngles( const std::vector<AkReal32>& SpeakerAngles, AkReal32 HeightAngle, AkOutputDeviceID OutputID = 0 );
+	AKRESULT SetOutputDeviceEffect( AkOutputDeviceID DeviceID, AkUInt32 FXIndex, AkUniqueID FXShareSetID );
+	AKRESULT SetBusEffect( const std::string& BusName, AkUInt32 FXIndex, AkUniqueID FXShareSetID );
+	AKRESULT SetBusEffect( AkUniqueID BusID, AkUInt32 FXIndex, AkUniqueID FXShareSetID );
+	AKRESULT SetActorMixerEffect( AkUniqueID AudioNodeID, AkUInt32 FXIndex, AkUniqueID FXShareSetID );
+	AkUInt32 GetSampleRate();
+	AKRESULT SetOfflineRendering( bool bEnable );
+	AKRESULT SetOfflineRenderingFrameTime( AkReal32 FrameTimeInSeconds );
+
+	// Callbacks
+	AKRESULT RegisterGlobalCallback( AkGlobalCallbackFunc Callback, AkUInt32 Location, void* Cookie = nullptr );
+	AKRESULT UnregisterGlobalCallback( AkGlobalCallbackFunc Callback, AkUInt32 Location );
+	AKRESULT RegisterOutputDeviceMeteringCallback( AkOutputDeviceID OutputID, AkOutputDeviceMeteringCallbackFunc Callback, AkMeteringFlags MeteringFlags, void* Cookie );
+	AKRESULT UnregisterOutputDeviceMeteringCallback( AkOutputDeviceID OutputID );
+	AKRESULT RegisterCaptureCallback( AkCaptureCallbackFunc Callback, AkOutputDeviceID OutputID = AK_INVALID_OUTPUT_DEVICE_ID, void* Cookie = nullptr );
+	AKRESULT UnregisterCaptureCallback( AkCaptureCallbackFunc Callback, AkOutputDeviceID OutputID = AK_INVALID_OUTPUT_DEVICE_ID, void* Cookie = nullptr );
+
+	// Capture, profiling, plug-ins and comms
+	bool StartOutputCapture( const std::string& Filename );
+	bool AddOutputCaptureMarker( const std::string& MarkerText );
+	bool StopOutputCapture();
+	bool StartProfilerCapture( const std::string& Filename );
+	bool StopProfilerCapture();
+	AKRESULT RegisterPluginDLL( const std::string& DllName, const std::string& DllPath = "" );
+	// Posts a message to the Wwise profiler / local output (AK::Monitor::PostString)
+	bool SendSoundEngineMessage( const std::string& Message, AK::Monitor::ErrorLevel Level = AK::Monitor::ErrorLevel_Message );
 
 public:
 	bool bAsioDeviceInitialized = false;
@@ -232,6 +359,35 @@ public:
 	Vst::HostApplication context;
 	std::vector<NxsChannelStrip*> Channels;
 	NxsChannelStrip* MasteringBus = nullptr;
+
+private:
+	// Wwise runtime state (mirrors the bookkeeping FAkAudioDevice keeps)
+	struct NxsEventCallbackPackage;
+	static void OnWwiseEventCallback( AkCallbackType in_eType, AkCallbackInfo* in_pCallbackInfo );
+	AkPlayingID PostEventInternal( AkUniqueID EventID, const char* EventName, AkGameObjectID GameObjectID, AkUInt32 CallbackMask,
+								   AkCallbackFunc Callback, void* Cookie, bool bUnregisterGameObjectOnEnd );
+	bool AddPlayingID( AkUniqueID EventID, AkPlayingID PlayingID );
+	bool RemovePlayingID( AkUniqueID EventID, AkPlayingID PlayingID );
+	bool StartWwiseUpdateThread();
+	bool StopWwiseUpdateThread();
+
+	NxsWwiseIOHook* m_pWwiseIOHook = nullptr;
+	std::atomic<bool> m_bWwiseInitialized = false;
+	bool m_bWwiseSuspended = false;
+	std::string m_WwiseBasePath = "";
+
+	std::mutex m_WwiseEventMutex;
+	std::unordered_map<AkUniqueID, std::unordered_set<AkPlayingID>> m_EventToPlayingIDMap;
+	std::unordered_map<AkPlayingID, NxsEventCallbackPackage*> m_PlayingIDToCallbackPackage;
+
+	std::mutex m_WwiseListenerMutex;
+	std::unordered_set<AkGameObjectID> m_DefaultListeners;
+	AkGameObjectID m_SpatialAudioListener = AK_INVALID_GAME_OBJECT;
+	std::unordered_set<AkGameObjectID> m_RegisteredGameObjects;
+	std::atomic<AkGameObjectID> m_NextTransientGameObjectID = ( AkGameObjectID )0x100000000ULL;
+
+	std::thread m_WwiseUpdateThread;
+	std::atomic<bool> m_bWwiseUpdateThreadRunning = false;
 };
 
 MODULE_API_START( NexusSoundEngineAPI );

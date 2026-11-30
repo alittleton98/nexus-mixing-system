@@ -29,10 +29,7 @@ public:
 	bool InitializeInterpreter();
 	bool FinalizeInterpreter();
 	bool LoadUserScriptModule( const char* scriptName );
-	bool IsInitialized() const
-	{
-		return m_bInitialized;
-	}
+	bool IsInitialized() const { return m_bInitialized; }
 
 	bool ConnectToMasterClient( const char* MasterClientIP, int MasterClientPort );
 

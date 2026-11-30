@@ -183,7 +183,7 @@ bool NexusCore::CompileCoreScript()
 
 	return true;
 	END_PYTHON
-	return false;
+		return false;
 }
 
 void NexusCore::CallScriptFunction( std::string FunctionName )
@@ -215,7 +215,7 @@ void NexusCore::CallScriptFunction( std::string FunctionName )
 }
 
 APPLICATION_API_START
-bool NEXUSCORE_API NexusCore_InitializeCore( const char* pathName )
+bool NexusCore_InitializeCore( const char* pathName )
 {
 #if DEBUG_CONFIG
 	DISPLAY_LOG( "Inititializing core" );
@@ -241,15 +241,15 @@ bool NEXUSCORE_API NexusCore_InitializeCore( const char* pathName )
 	}
 	return true;
 }
-bool NEXUSCORE_API NexusCore_ShutdownCore()
+bool NexusCore_ShutdownCore()
 {
 	return true;
 }
-bool NEXUSCORE_API NexusCore_CompileCoreScript()
+bool NexusCore_CompileCoreScript()
 {
 	return true;
 }
-void NEXUSCORE_API NexusCore_AttachConsoleOutput()
+void NexusCore_AttachConsoleOutput()
 {
 #if NEXUS_PLATFORM_WINDOWS
 	FILE* f;

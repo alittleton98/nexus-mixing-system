@@ -43,6 +43,13 @@ bool NexusSoundEngine::InitializeSoundEngine()
 	SCRIPT_EVENT( "initialize_sound_engine", userScriptModule );
 	SCRIPT_EVENT_RET_VALUE( std::string, "set_channel_strip_plugin", userScriptModule );
 
+	// The Wwise sound engine is part of the sound engine module and comes up before the hardware I/O
+	if( !InitializeInteractiveSoundEngine() )
+	{
+		WARNING_LOG( "Failed to initialize the Wwise sound engine" );
+		return false;
+	}
+
 	if( !InitializeASIODevice() )
 		return false;
 
@@ -61,7 +68,7 @@ bool NexusSoundEngine::InitializeScriptModule()
 
 bool NexusSoundEngine::ShutdownSoundEngine()
 {
-	return true;
+	return ShutdownInteractiveSoundEngine();
 }
 
 bool NexusSoundEngine::ShutdownScriptModule()
@@ -523,8 +530,10 @@ bool NexusSoundEngine::LoadSignalChainPlugins()
 	return true;
 }
 
-void NexusSoundEngine::SoundEngineLoopFunc( float deltaTime )
-{}
+bool NexusSoundEngine::SoundEngineLoopFunc( float deltaTime )
+{
+	return UpdateInteractiveSoundEngine( deltaTime );
+}
 
 
 APPLICATION_API_START
@@ -585,4 +594,5 @@ pythonModule.def( "finalize_sound_engine", &NexusSoundEngineAPI::NexusSoundEngin
 pythonModule.def( "set_channel_strip_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetChannelStripPlugin );
 pythonModule.def( "set_mastering_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetMasteringPlugin );
 pythonModule.def( "set_meter_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetMeterPlugin );
+
 SCRIPTING_API_END

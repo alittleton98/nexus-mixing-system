@@ -73,16 +73,10 @@ struct AudioMemoryPage
 };
 
 // Get the total size of the buffer
-inline size_t GetRingBufferSize( uint32_t frameCapacity )
-{
-	return sizeof( AudioSampleBufferHeader ) + ( static_cast< size_t >( frameCapacity ) * sizeof( float ) );
-}
+inline size_t GetRingBufferSize( uint32_t frameCapacity ) { return sizeof( AudioSampleBufferHeader ) + ( static_cast< size_t >( frameCapacity ) * sizeof( float ) ); }
 
 // Get the sample buffer by getting the header and the sample data that follows it
-inline float* GetSampleBuffer( AudioSampleBufferHeader* header )
-{
-	return reinterpret_cast< float* >( reinterpret_cast< uint64_t* >( header ) + sizeof( AudioSampleBufferHeader ) );
-}
+inline float* GetSampleBuffer( AudioSampleBufferHeader* header ) { return reinterpret_cast< float* >( reinterpret_cast< uint64_t* >( header ) + sizeof( AudioSampleBufferHeader ) ); }
 
 #define MAX_NUMBER_GROUPED_FADERS 512
 
@@ -111,44 +105,24 @@ public:
 	/** To be called before calling a performEdit (e.g. on mouse-click-down event).
 	 * This must be called in the UI-Thread context!
 	 * \note [UI-thread & Connected] */
-	tresult beginEdit( Vst::ParamID id ) override
-	{
-		SMTG_DBPRT1( "beginEdit called (%d)\n", id );
-		return kNotImplemented;
-	}
+	tresult beginEdit( Vst::ParamID id ) override { SMTG_DBPRT1( "beginEdit called (%d)\n", id ); return kNotImplemented; }
 
 	/** Called between beginEdit and endEdit to inform the handler that a given parameter has a new
 	 * value. This must be called in the UI-Thread context!
 	 * \note [UI-thread & Connected] */
-	tresult  performEdit( Vst::ParamID id, Vst::ParamValue valueNormalized ) override
-	{
-		printf( "performEdit called (%d, %f)\n", id, valueNormalized );
-		SMTG_DBPRT2( "performEdit called (%d, %f)\n", id, valueNormalized );
-		return kNotImplemented;
-	}
+	tresult  performEdit( Vst::ParamID id, Vst::ParamValue valueNormalized ) override { printf( "performEdit called (%d, %f)\n", id, valueNormalized ); SMTG_DBPRT2( "performEdit called (%d, %f)\n", id, valueNormalized ); return kNotImplemented; }
 
 	/** To be called after calling a performEdit (e.g. on mouse-click-up event).
 	 * This must be called in the UI-Thread context!
 	 * \note [UI-thread & Connected] */
-	tresult  endEdit( Vst::ParamID id ) override
-	{
-		SMTG_DBPRT1( "endEdit called (%d)\n", id );
-		return kNotImplemented;
-	}
+	tresult  endEdit( Vst::ParamID id ) override { SMTG_DBPRT1( "endEdit called (%d)\n", id ); return kNotImplemented; }
 
 	/** Instructs host to restart the component. This must be called in the UI-Thread context!
 	 * @param[in] flags is a combination of RestartFlags
 	 * \note [UI-thread & Connected] */
-	tresult  restartComponent( int32 flags ) override
-	{
-		SMTG_DBPRT1( "restartComponent called (%d)\n", flags );
-		return kNotImplemented;
-	}
+	tresult  restartComponent( int32 flags ) override { SMTG_DBPRT1( "restartComponent called (%d)\n", flags ); return kNotImplemented; }
 
-	tresult  queryInterface( const TUID /*_iid*/, void** /*obj*/ ) override
-	{
-		return kNoInterface;
-	}
+	tresult  queryInterface( const TUID /*_iid*/, void** /*obj*/ ) override { return kNoInterface; }
 
 	// we do not care here of the ref-counting. A plug-in call of release should not destroy this
 	// class!

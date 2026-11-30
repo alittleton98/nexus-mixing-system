@@ -2,11 +2,15 @@
 #include "NexusCommon.h"
 
 #ifndef NEXUSCORE_API
-#define NEXUSCORE_API NEXUS_EXPORT
+#ifdef NEXUS_COMMON_EXPORTS
+#define NEXUSCORE_API __declspec(dllexport)
+#else
+#define NEXUSCORE_API __declspec(dllimport)
+#endif
 #endif
 
 // The core is the module loaded alongside the desktop application. 
-class NexusCore : public NexusScriptModule
+class NEXUSCORE_API NexusCore : public NexusScriptModule
 {
 public:
 	static NexusCore globalCore;
@@ -20,10 +24,7 @@ public:
 	bool ShutdownScriptModule() override;
 	// compile the for the core
 	bool CompileCoreScript();
-	bool IsInitialized() const
-	{
-		return m_bInitialized;
-	}
+	bool IsInitialized() const { return m_bInitialized; }
 
 	void CallScriptFunction( std::string FunctionName );
 private:
@@ -33,12 +34,13 @@ private:
 	python::module_ m_CoreModule;
 };
 
+
 MODULE_API_START( NexusCoreAPI )
 APPLICATION_API_START
-bool NEXUSCORE_API NexusCore_InitializeCore( const char* pathName );
-bool NEXUSCORE_API NexusCore_ShutdownCore();
+bool NexusCore_InitializeCore( const char* pathName );
+bool NexusCore_ShutdownCore();
 // Manually recompiles the Core script
-bool NEXUSCORE_API NexusCore_CompileCoreScript();
-void NEXUSCORE_API NexusCore_AttachConsoleOutput();
+bool  NexusCore_CompileCoreScript();
+void  NexusCore_AttachConsoleOutput();
 APPLICATION_API_END
 MODULE_API_END

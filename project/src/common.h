@@ -37,7 +37,7 @@
 
 // Symbol export for the shared libraries / the extern "C" application API
 #if NEXUS_PLATFORM_WINDOWS
-#define NEXUS_EXPORT __declspec(dllexport) __cdecl
+#define NEXUS_EXPORT __declspec(dllexport)
 #else
 #define NEXUS_EXPORT __attribute__((visibility("default")))
 #endif
@@ -64,19 +64,9 @@
 
 namespace nexus_util
 {
-	inline std::string to_lower( std::string s )
-	{
-		std::transform( s.begin(), s.end(), s.begin(),
-						[] ( unsigned char c ) { return std::tolower( c ); } );
-		return s;
-	}
+	inline std::string to_lower( std::string s ) { std::transform( s.begin(), s.end(), s.begin(), [] ( unsigned char c ) { return std::tolower( c ); } ); return s; }
 
-	inline std::string to_upper( std::string s )
-	{
-		std::transform( s.begin(), s.end(), s.begin(),
-						[] ( unsigned char c ) { return std::toupper( c ); } );
-		return s;
-	}
+	inline std::string to_upper( std::string s ) { std::transform( s.begin(), s.end(), s.begin(), [] ( unsigned char c ) { return std::toupper( c ); } ); return s; }
 
 	// MSVC's typeid().name() is prefixed with "class " / "struct "; drop it so only the type name remains.
 	// GCC/Clang return the Itanium mangled name (e.g. "16NexusSoundEngine"), so demangle it first.
