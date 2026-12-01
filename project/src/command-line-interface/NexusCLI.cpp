@@ -10,14 +10,6 @@
 #include "common/public/NexusCore.h"
 
 
-bool CompileScripts()
-{
-	// Placeholder for script compilation logic
-	// In a real implementation, this function would compile the necessary scripts
-	// and return true if successful, or false if there was an error.
-	return true;
-}
-
 // Platform independent body of the CLI
 static int RunNexusCLI()
 {

@@ -591,8 +591,8 @@ APPLICATION_API_END
 SCRIPTING_API_START( nexussoundengine, "API for the SoundEngine module of the Nexus Mixing System" )
 pythonModule.def( "initialize_sound_engine", &NexusSoundEngineAPI::NexusSoundEngine_InitializeSoundEngine );
 pythonModule.def( "finalize_sound_engine", &NexusSoundEngineAPI::NexusSoundEngine_FinalizeSoundEngine );
-pythonModule.def( "set_channel_strip_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetChannelStripPlugin );
-pythonModule.def( "set_mastering_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetMasteringPlugin );
-pythonModule.def( "set_meter_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetMeterPlugin );
+pythonModule.def( "set_channel_strip_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetChannelStripPlugin, python::arg("plugin-path") );
+pythonModule.def( "set_mastering_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetMasteringPlugin, python::arg( "plugin-path" ) );
+pythonModule.def( "set_meter_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetMeterPlugin, python::arg( "plugin-path" ) );
 
 SCRIPTING_API_END

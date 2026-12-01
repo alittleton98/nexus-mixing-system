@@ -210,6 +210,14 @@ bool NexusCore_ShutdownCore()
 }
 bool NexusCore_CompileCoreScript()
 {
+	NexusCore* core = NexusCore::Get();
+	if( !core )
+	{
+		WARNING_LOG( "NexusCore::Get returned null!" );
+		return false;
+	}
+
+	core->CompileCoreScript();
 	return true;
 }
 void NexusCore_AttachConsoleOutput()
@@ -230,5 +238,5 @@ void NexusCore_AttachConsoleOutput()
 }
 APPLICATION_API_END
 SCRIPTING_API_START( nexuscore, "Embedded Python module for the Nexus Core" )
-pythonModule.def( "initialize_core", &NexusCoreAPI::NexusCore_InitializeCore, python::arg( "CoreScriptPath" ) );
+
 SCRIPTING_API_END
