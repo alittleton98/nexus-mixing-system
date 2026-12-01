@@ -18,7 +18,7 @@ public:
 	bool CompileCoreScript();
 	bool IsInitialized() const { return m_bInitialized; }
 
-	void CallScriptFunction( std::string FunctionName );
+	//void CallScriptFunction( std::string FunctionName );
 private:
 	bool m_bInitialized = false;
 	bool m_bInterpreterInitialized = false;

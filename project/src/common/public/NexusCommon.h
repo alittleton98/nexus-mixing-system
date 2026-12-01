@@ -23,13 +23,13 @@
 
 
 #ifndef NEXUSCORE_API
-	#ifdef NEXUS_COMMON_STATIC
-		#define NEXUSCORE_API
-	#elif defined(NEXUS_COMMON_EXPORT)
-		#define NEXUSCORE_API __declspec(dllexport)
-	#else
-		#define NEXUSCORE_API __declspec(dllimport)
-	#endif
+#ifdef NEXUS_COMMON_STATIC
+#define NEXUSCORE_API
+#elif defined(NEXUS_COMMON_EXPORT)
+#define NEXUSCORE_API __declspec(dllexport)
+#else
+#define NEXUSCORE_API __declspec(dllimport)
+#endif
 #endif
 
 namespace python = pybind11;
@@ -67,12 +67,14 @@ public:
 		try
 		{
 			python::module_ pModule = python::module_::import( adjustedModuleName );
+			m_SelfPythonModule = pModule;
 		}
 		catch( const std::exception& e )
 		{
 			std::cerr << "Error importing module '" << adjustedModuleName << "': " << e.what() << std::endl;
 			return false;
 		}
+
 		return true;
 	}
 
@@ -702,7 +704,7 @@ public:
 		python::gil_scoped_acquire gInterpreterLock;
 		try
 		{
-			m_UserPythonModule = python::module_::import( ModuleName );
+			m_SelfPythonModule = python::module_::import( ModuleName );
 			isModuleImported = true;
 			return true;
 		}
@@ -714,11 +716,38 @@ public:
 		}
 	}
 
+	void CallScriptFunction( std::string FunctionName )
+	{
+		START_PYTHON;
+		std::string moduleName = m_SelfPythonModule.attr( "__name__" ).cast<std::string>();
+		if( !python::hasattr( m_SelfPythonModule, FunctionName.c_str() ) )
+		{
+			WARNING_LOG( std::format( "Function {}() does not exist in {} script module", FunctionName.c_str(), moduleName ).c_str() );
+			return;
+		}
+		try
+		{
+			python::object result = m_SelfPythonModule.attr( FunctionName.c_str() )( );
+			if( result.is_none() )
+			{
+				WARNING_LOG( "Module did not return a returnable object/value" );
+			}
+			else if( !result.cast<bool>() )
+			{
+				WARNING_LOG( std::format( "{} in Core script module returned false", FunctionName.c_str() ).c_str() );
+			}
+		}
+		catch( std::exception& exception )
+		{
+			WARNING_LOG( std::format( "Exception calling function {}() in Core script module:{}", FunctionName.c_str(), exception.what() ).c_str() );
+		}
+		//PEEK_PYTHON_LOG;
+		END_PYTHON;
+	}
+
 	bool isModuleImported = false;
 	// The API Module imported by the users python script
 	python::module_ m_SelfPythonModule;
-	// The user's python script. These are called from the embedded interpreter
-	python::module_ m_UserPythonModule;
 };
 
 
@@ -736,7 +765,7 @@ inline python::object RunPythonEvent( const char* EventName, const python::modul
 	python::object result;
 	try
 	{
-		result = ScriptModule.attr( EventName );
+		result = ScriptModule.attr( EventName )( );
 	}
 	catch( std::exception& exception )
 	{

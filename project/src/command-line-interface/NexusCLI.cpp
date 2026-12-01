@@ -59,7 +59,7 @@ static int RunNexusCLI()
 		WARNING_LOG( "Failed to initialize Core script module\n" );
 		return -1;
 	}
-	if (!soundEngine->InitializeSoundEngine())
+	if( !soundEngine->InitializeSoundEngine() )
 	{
 		WARNING_LOG( "Failed to initialize SoundEngine \n" );
 		return -1;
@@ -74,7 +74,7 @@ static int RunNexusCLI()
 			break; // stdin closed (EOF)
 		}
 
-		if (message == "hot-reload")
+		if( message == "hot-reload" )
 		{
 			PEEK_PYTHON_LOG;
 			core->CompileCoreScript();
@@ -90,7 +90,11 @@ static int RunNexusCLI()
 		{
 			core->CallScriptFunction( message.substr( message.find( ' ' ) + 1 ) );
 		}
-
+		else if( host == "soundengine" )
+		{
+			soundEngine->CallScriptFunction( message.substr( message.find( ' ' ) + 1 ) );
+		}
+		PEEK_PYTHON_LOG
 	}
 	DISPLAY_LOG( "Shutting down Mixing Desk" );
 	std::this_thread::sleep_for( std::chrono::milliseconds( 500 ) );

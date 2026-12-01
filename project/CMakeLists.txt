@@ -95,7 +95,7 @@ set(SCRIPT_DEFAULT_NAME "default-nmsconfig")
 set(SCRIPT_FILE_EXTENSION ".nxs")
 set(NMS_DEFAULT_SCRIPT ${SCRIPT_DIRECTORY}${SCRIPT_DEFAULT_NAME}${SCRIPT_FILE_EXTENSION})
 if (NOT EXISTS(${NMS_DEFAULT_SCRIPT}))
-	file(WRITE "${NMS_DEFAULT_SCRIPT}" "# Default Script file for the Nexus Mixing System\n")
+	file(WRITE "${NMS_DEFAULT_SCRIPT}" "# Default Script file for the Nexus Mixing System\ndef OnSanityCheck():\n\t#Fill in any necessary logic for Sanity Checking this script\n\treturn True\n")
 endif()
 
 
@@ -413,6 +413,9 @@ target_sources(nms_soundengine PUBLIC ${WWISE_INTEGRATION_SOURCES} ${WWISE_PLATF
 target_sources(nms_soundengine_static PUBLIC ${WWISE_INTEGRATION_SOURCES} ${WWISE_PLATFORM_SOURCES})
 target_link_libraries(nms_soundengine_static PRIVATE nms_common_static)
 target_link_libraries(nms_soundengine PRIVATE nms_common)
+
+target_link_libraries(nms_network_static PRIVATE nms_common_static)
+target_link_libraries(nms_network PRIVATE nms_common)
 
 
 

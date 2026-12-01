@@ -1,9 +1,6 @@
 #pragma once
 #include "common/public/NexusCommon.h"
-
-#ifndef NEXUSSERVER_API
-#define NEXUSSERVER_API NEXUS_EXPORT
-#endif
+#include "NexusNetwork.h"
 
 struct NxsRemoteClient
 {
@@ -14,7 +11,7 @@ struct NxsRemoteClient
 };
 
 // The server instance is the data manag
-class NexusServer : public NexusScriptModule
+class NEXUSNETWORK_API NexusServer : public NexusScriptModule
 {
 public:
 	static NexusServer globalServer;

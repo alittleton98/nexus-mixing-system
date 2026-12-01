@@ -102,30 +102,7 @@ bool NexusCore::InitializeScriptModule()
 		return false;
 	}
 
-	try
-	{
-		if( !python::hasattr( m_SelfPythonModule, SCRIPT_SANITY_CHECK ) )
-		{
-			ERROR_LOG( "Core script module does not have the required OnSanityCheck function" );
-			return false;
-		}
-		python::object result = m_SelfPythonModule.attr( SCRIPT_SANITY_CHECK )( );
-		if( result.is_none() )
-		{
-			ERROR_LOG( "Failed to run sanity check for Core script module" );
-			return false;
-		}
-		else if( !result.cast<bool>() )
-		{
-			WARNING_LOG( "Sanity check for Core script module returned false" );
-			return false;
-		}
-	}
-	catch( std::exception& exception )
-	{
-		ERROR_LOG( "Exception calling the OnSanityCheck function in the Core script module" );
-		return false;
-	}
+	SCRIPT_EVENT( "OnSanityCheck", m_SelfPythonModule );
 	PEEK_PYTHON_LOG;
 	END_PYTHON;
 	return true;
@@ -137,7 +114,7 @@ bool NexusCore::ShutdownScriptModule()
 // compile the for the core
 bool NexusCore::CompileCoreScript()
 {
-	DISPLAY_LOG("Hot-Compiling  Core Script");
+	DISPLAY_LOG( "Hot-Compiling  Core Script" );
 	if( m_CoreScriptPath.length() < 1 )
 	{
 		ERROR_LOG( "No Core script provided. This should at least be the default path" );
@@ -186,34 +163,6 @@ bool NexusCore::CompileCoreScript()
 	return true;
 	END_PYTHON
 		return false;
-}
-
-void NexusCore::CallScriptFunction( std::string FunctionName )
-{
-	START_PYTHON;
-	//CompileCoreScript();
-	if( !python::hasattr( m_SelfPythonModule, FunctionName.c_str() ) )
-	{
-		WARNING_LOG( std::format( "Failed to run function {}() in Core script module", FunctionName.c_str() ).c_str() );
-	}
-	try
-	{
-		python::object result = m_SelfPythonModule.attr( FunctionName.c_str() )( );
-		if( result.is_none() )
-		{
-			WARNING_LOG( "Module did not return a returnable object/value" );
-		}
-		else if( !result.cast<bool>() )
-		{
-			WARNING_LOG( std::format( "{} in Core script module returned false", FunctionName.c_str() ).c_str() );
-		}
-	}
-	catch( std::exception& exception )
-	{
-		WARNING_LOG( std::format( "Exception calling function {}() in Core script module:{}", FunctionName.c_str(), exception.what() ).c_str() );
-	}
-	//PEEK_PYTHON_LOG;
-	END_PYTHON;
 }
 
 APPLICATION_API_START

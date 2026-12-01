@@ -40,7 +40,7 @@ bool NexusSoundEngine::InitializeSoundEngine()
 	}
 	python::module_ userScriptModule = core->m_SelfPythonModule;
 
-	SCRIPT_EVENT( "initialize_sound_engine", userScriptModule );
+	SCRIPT_EVENT( "OnInitializeSoundEngine", userScriptModule );
 	//SCRIPT_EVENT_RET_VALUE( std::string, "set_channel_strip_plugin", userScriptModule );
 	PEEK_PYTHON_LOG;
 
@@ -535,7 +535,6 @@ bool NexusSoundEngine::SoundEngineLoopFunc( float deltaTime )
 {
 	return UpdateInteractiveSoundEngine( deltaTime );
 }
-
 
 APPLICATION_API_START
 bool NEXUSSOUNDENGINE_API NexusSoundEngine_InitializeSoundEngine()

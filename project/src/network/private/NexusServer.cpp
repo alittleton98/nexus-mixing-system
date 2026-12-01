@@ -34,7 +34,7 @@ bool NexusServer::CompileScripts()
 
 bool NexusServer::InitializeInterpreter()
 {
-	if ( m_bInterpreterInitialized )
+	if( m_bInterpreterInitialized )
 	{
 		return true;
 	}
@@ -48,7 +48,7 @@ bool NexusServer::InitializeInterpreter()
 }
 bool NexusServer::FinalizeInterpreter()
 {
-	if ( m_bInterpreterInitialized )
+	if( m_bInterpreterInitialized )
 	{
 		python::finalize_interpreter();
 		m_bInterpreterInitialized = false;
@@ -59,7 +59,7 @@ bool NexusServer::LoadUserScriptModule( const char* scriptName )
 {
 	bool bIsLoaded = false;
 	python::module_ scriptModule;
-	if ( !m_bInterpreterInitialized )
+	if( !m_bInterpreterInitialized )
 	{
 		return false;
 	}
@@ -68,7 +68,7 @@ bool NexusServer::LoadUserScriptModule( const char* scriptName )
 	{
 		scriptModule = python::module_::import( scriptName );
 	}
-	catch ( std::exception& e )
+	catch( std::exception& e )
 	{
 		std::cerr << "Error importing module '" << scriptName << "': " << e.what() << std::endl;
 		return false;
@@ -79,7 +79,7 @@ bool NexusServer::LoadUserScriptModule( const char* scriptName )
 		python::object result = scriptModule.attr( "OnScriptModuleLoaded" )( );
 		bIsLoaded = result.cast<bool>();
 	}
-	catch ( std::exception& e )
+	catch( std::exception& e )
 	{
 		std::cerr << "Error calling OnScriptModuleLoaded in '" << scriptName << "': " << e.what() << std::endl;
 		return false;
@@ -90,15 +90,15 @@ bool NexusServer::LoadUserScriptModule( const char* scriptName )
 
 extern "C"
 {
-	bool NEXUSSERVER_API InitializeServer()
+	bool NEXUSNETWORK_API InitializeServer()
 	{
 		NexusServer* server = NexusServer::Get();
 		return server->InitializeScriptModule() && server->InitializeInterpreter();
 	}
-	bool NEXUSSERVER_API ShutdownServer()
+	bool NEXUSNETWORK_API ShutdownServer()
 	{
 		NexusServer* server = NexusServer::Get();
-		if ( !server->IsInitialized() )
+		if( !server->IsInitialized() )
 		{
 			return false;
 		}
