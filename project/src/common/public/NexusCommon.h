@@ -38,7 +38,7 @@ namespace python = pybind11;
 #define FINALIZE_PYTHON_INTERPRETER python::finalize_interpreter()
 #define START_PYTHON if (!Py_IsInitialized()) { ERROR_LOG("Python script section trying to execute without an interpreter running"); } else { std::optional<python::scoped_interpreter> guard; python::gil_scoped_acquire gInterpreterLock; 
 #define END_PYTHON }
-#define PEEK_PYTHON_LOG try {python::object pyStdout = python::module_::import("sys").attr("stdout"); if (!pyStdout.is_none()){ pyStdout.attr("flush")();}}catch( std::exception& exception){fprintf(stderr, "> Python log flush failed: %s\n", exception.what());ERROR_LOG("Error occurred while flushing Python log");}
+#define PEEK_PYTHON_LOG try {python::object pyStdout = python::module_::import("sys").attr("stdout"); if (!pyStdout.is_none()){ pyStdout.attr("flush")();}}catch( std::exception& exception){nexus_util::PrintLog(stderr, "Python log flush failed: %s\n", exception.what());ERROR_LOG("Error occurred while flushing Python log");}
 #define SCRIPT_SANITY_CHECK "OnSanityCheck"
 #define MODULE_API_START(name) namespace name {
 #define MODULE_API_END }
@@ -71,7 +71,7 @@ public:
 		}
 		catch( const std::exception& e )
 		{
-			std::cerr << "Error importing module '" << adjustedModuleName << "': " << e.what() << std::endl;
+			std::cerr << nexus_util::LogTimestamp() << "Error importing module '" << adjustedModuleName << "': " << e.what() << std::endl;
 			return false;
 		}
 
@@ -646,12 +646,12 @@ public:
 		}
 		catch( python::error_already_set& e )
 		{
-			std::cerr << "GenerateDummyPythonModule(" << adjustedModuleName << "): " << e.what() << "\n";
+			std::cerr << nexus_util::LogTimestamp() << "GenerateDummyPythonModule(" << adjustedModuleName << "): " << e.what() << "\n";
 			return false;
 		}
 		catch( std::exception& e )
 		{
-			std::cerr << "GenerateDummyPythonModule(" << adjustedModuleName << "): " << e.what() << "\n";
+			std::cerr << nexus_util::LogTimestamp() << "GenerateDummyPythonModule(" << adjustedModuleName << "): " << e.what() << "\n";
 			return false;
 		}
 		END_PYTHON;
@@ -688,7 +688,7 @@ public:
 		}
 		catch( std::exception& exception )
 		{
-			std::cerr << "Error generating stubs '" << adjustedModuleName << "': " << exception.what() << std::endl;
+			std::cerr << nexus_util::LogTimestamp() << "Error generating stubs '" << adjustedModuleName << "': " << exception.what() << std::endl;
 			return false;
 		}
 		END_PYTHON;
@@ -710,7 +710,7 @@ public:
 		}
 		catch( std::exception& exception )
 		{
-			std::cerr << "Error importing user script '" << ModuleName << "': " << exception.what() << std::endl;
+			std::cerr << nexus_util::LogTimestamp() << "Error importing user script '" << ModuleName << "': " << exception.what() << std::endl;
 			isModuleImported = false;
 			return false;
 		}
@@ -769,7 +769,7 @@ inline python::object RunPythonEvent( const char* EventName, const python::modul
 	}
 	catch( std::exception& exception )
 	{
-		std::cerr << "Error running python event '" << EventName << "': " << exception.what() << std::endl;
+		std::cerr << nexus_util::LogTimestamp() << "Error running python event '" << EventName << "': " << exception.what() << std::endl;
 	}
 	return result;
 }
@@ -791,15 +791,15 @@ inline T RunPythonEventWithReturnValue( const char* EventName, const python::mod
 	python::object result = python::none();
 	try
 	{
-		result = ScriptModule.attr( EventName );
+		result = ScriptModule.attr( EventName )();
 		retValue = result.cast<T>();
 	}
 	catch( std::exception& exception )
 	{
-		std::cerr << "Error running python event '" << EventName << "': " << exception.what() << std::endl;
+		std::cerr << nexus_util::LogTimestamp() << "Error running python event '" << EventName << "': " << exception.what() << std::endl;
 	}
 
-	return retValue = result.cast<T>();
+	return retValue;
 }
 #define SCRIPT_EVENT_RET_VALUE(T, EventName, ScriptModule) RunPythonEventWithReturnValue<T>(EventName, ScriptModule)
 

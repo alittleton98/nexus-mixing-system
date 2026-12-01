@@ -140,7 +140,7 @@ bool NexusSoundEngine::InitializeASIODevice()
 	if( bAsioDeviceInitialized )
 	{
 #if DEBUG_CONFIG
-		printf( "NexusSoundEngine::InitializeASIODevice | ASIO Device already initialized. Terminate running instance first\n" );
+		nexus_util::PrintLog( stdout, "NexusSoundEngine::InitializeASIODevice | ASIO Device already initialized. Terminate running instance first\n" );
 #endif
 		return false;
 	}
@@ -154,7 +154,7 @@ bool NexusSoundEngine::InitializeASIODevice()
 	{
 		strcpy( driverName, ASIO_DEVICE_NAME );
 #if DEBUG_CONFIG
-		printf( "Loading ASIO driver %s for Nexus Mixing Desk\n", driverName );
+		nexus_util::PrintLog( stdout, "Loading ASIO driver %s for Nexus Mixing Desk\n", driverName );
 #endif
 		driverLoaded = mAsioDriver->loadDriver( driverName );
 	}
@@ -162,7 +162,7 @@ bool NexusSoundEngine::InitializeASIODevice()
 	if( !driverLoaded )
 	{
 #if DEBUG_CONFIG
-		printf( "Failed to load ASIO driver: %s\n", driverName );
+		nexus_util::PrintLog( stdout, "Failed to load ASIO driver: %s\n", driverName );
 #endif
 		return bAsioDeviceInitialized;
 	}
@@ -172,13 +172,13 @@ bool NexusSoundEngine::InitializeASIODevice()
 	if( !asioDriverInitialized )
 	{
 #if DEBUG_CONFIG
-		printf( "Failed to initialize ASIO driver" );
+		nexus_util::PrintLog( stdout, "Failed to initialize ASIO driver\n" );
 #endif
 		return bAsioDeviceInitialized;
 	}
 
 #if DEBUG_CONFIG
-	printf( "asioVersion:   %d\n"
+	nexus_util::PrintLog( stdout, "asioVersion:   %d\n"
 			"driverVersion: %d\n"
 			"Name:          %s\n"
 			"ErrorMessage:  %s\n",
@@ -358,19 +358,19 @@ long NexusSoundEngine::InitializeAsioStaticData( /*AudioDeviceDriverInfo* Driver
 		// get the number of available channels
 	if( ASIOGetChannels( &mInputChannels, &mOutputChannels ) == ASE_OK )
 	{
-		printf( "ASIOGetChannels (inputs: %d, outputs: %d);\n", mInputChannels, mOutputChannels );
+		nexus_util::PrintLog( stdout, "ASIOGetChannels (inputs: %d, outputs: %d);\n", mInputChannels, mOutputChannels );
 
 		// get the usable buffer sizes
 		if( ASIOGetBufferSize( &mAsioBufferMinSize, &mAsioBufferMaxSize, &mAsioBufferPreferredSize, &mAsioBufferGranularity ) == ASE_OK )
 		{
-			printf( "ASIOGetBufferSize (min: %d, max: %d, preferred: %d, mAsioBufferGranularity: %d);\n",
+			nexus_util::PrintLog( stdout, "ASIOGetBufferSize (min: %d, max: %d, preferred: %d, mAsioBufferGranularity: %d);\n",
 					mAsioBufferMinSize, mAsioBufferMaxSize,
 					mAsioBufferPreferredSize, mAsioBufferGranularity );
 
 				// get the currently selected sample rate
 			if( ASIOGetSampleRate( &mSampleRate ) == ASE_OK )
 			{
-				printf( "ASIOGetSampleRate (mSampleRate: %f);\n", mSampleRate );
+				nexus_util::PrintLog( stdout, "ASIOGetSampleRate (mSampleRate: %f);\n", mSampleRate );
 				if( mSampleRate <= 0.0 || mSampleRate > 96000.0 )
 				{
 
@@ -383,7 +383,7 @@ long NexusSoundEngine::InitializeAsioStaticData( /*AudioDeviceDriverInfo* Driver
 					if( ASIOSetSampleRate( DEFAULT_SAMPLERATE ) == ASE_OK )
 					{
 						if( ASIOGetSampleRate( &mSampleRate ) == ASE_OK )
-							printf( "ASIOGetSampleRate (mSampleRate: %f);\n", mSampleRate );
+							nexus_util::PrintLog( stdout, "ASIOGetSampleRate (mSampleRate: %f);\n", mSampleRate );
 						else
 							return -6;
 					}
@@ -398,7 +398,7 @@ long NexusSoundEngine::InitializeAsioStaticData( /*AudioDeviceDriverInfo* Driver
 				else
 					mOutputReady = false;
 #if DEBUG_CONFIG
-				printf( "ASIOOutputReady(); - %s\n", mOutputReady ? "Supported" : "Not supported" );
+				nexus_util::PrintLog( stdout, "ASIOOutputReady(); - %s\n", mOutputReady ? "Supported" : "Not supported" );
 #endif
 				return 0;
 			}
@@ -473,7 +473,7 @@ ASIOError NexusSoundEngine::CreateAsioBuffers()
 			if( result == ASE_OK )
 			{
 #if DEBUG_CONFIG
-				printf( "ASIOGetLatencies (input: %d, output: %d);\n", mInputLatency, mOutputLatency );
+				nexus_util::PrintLog( stdout, "ASIOGetLatencies (input: %d, output: %d);\n", mInputLatency, mOutputLatency );
 
 #endif
 			}

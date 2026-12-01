@@ -24,7 +24,7 @@ public partial class App : Application
     private string UserScriptPath = "";
     public static void WriteLog(string message)
     {
-        Console.WriteLine("> " + message);
+        Console.WriteLine(NMS_Utilities.LogTimestamp() + message);
     }
     public App()
     {
@@ -107,17 +107,17 @@ public partial class App : Application
         Console.WriteLine("Nexus Mixing Desk Command Line Interface \nalittl3ton13\nVersion: " + BuildDefines.NmsVersionString);
         if (Debugger.IsAttached)
         {
-            Console.WriteLine("C# DEBUGGER ATTACHED");
+            App.WriteLog("C# DEBUGGER ATTACHED");
         }
         else
         {
             if (NMS_NativeCode.IsDebuggerPresent())
             {
-                Console.WriteLine("C++ DEBUGGER ATTACHED");
+                App.WriteLog("C++ DEBUGGER ATTACHED");
             }
             else
             {
-                Console.WriteLine("NO DEBUGGER ATTACHED");
+                App.WriteLog("NO DEBUGGER ATTACHED");
             }
         }
         Console.WriteLine("===========================================");

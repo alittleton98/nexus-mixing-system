@@ -28,42 +28,49 @@ static int RunNexusCLI()
 	if( !core )
 	{
 		WARNING_LOG( "Failed to get NexusCore instance\n" );
+		PRINT_DELAY
 		return -1;
 	}
-	if( !core->InitializeCore( "" ) )
+	std::string inputPath = "";
+	
+	std::cout << "Enter path to script file or hit enter to use the default\n";
+	std::cout << "> ";
+	if( !std::getline( std::cin, inputPath ) )
 	{
-		WARNING_LOG( "Failed to initialize NexusCore\n" );
+		WARNING_LOG("No script path provided. Using Default");
 	}
 
+	if( !core->InitializeCore( inputPath ) )
+	{
+		WARNING_LOG( "Failed to initialize NexusCore" );
+	}
 
+	if( !core->InitializeScriptModule() )
+	{
+		WARNING_LOG( "Failed to initialize Core script module\n" );
+		PRINT_DELAY
+		return -1;
+	}
 	// Init other modules
 	NexusSoundEngine* soundEngine = NexusSoundEngine::Get();
 	if( !soundEngine )
 	{
 		ERROR_LOG( "Failed to get NexusSoundEngine instance\nRequired for core initialization" );
+		PRINT_DELAY
 		return -1;
 	}
 	if( !soundEngine->LoadScriptModule<NexusSoundEngine>( soundEngine ) )
 	{
 		ERROR_LOG( "Failed to Load SoundEngine scripting Module NexusSoundEngine\nRequired for core initialization" );
+		PRINT_DELAY
 		return -1;
 	}
 #if !NEXUS_WITH_ASIO
 	// The module is linked on every platform but ASIO is compiled out here, so there is no audio device I/O
-	printf( "Note: ASIO is not supported on this platform. SoundEngine audio device I/O is disabled\n" );
+	nexus_util::PrintLog( stdout, "Note: ASIO is not supported on this platform. SoundEngine audio device I/O is disabled\n" );
 #endif
 
-	// Init core script module. This must happen last because the script module relies on the others
-	if( !core->InitializeScriptModule() )
-	{
-		WARNING_LOG( "Failed to initialize Core script module\n" );
-		return -1;
-	}
-	if( !soundEngine->InitializeSoundEngine() )
-	{
-		WARNING_LOG( "Failed to initialize SoundEngine \n" );
-		return -1;
-	}
+
 
 	std::string message = "";
 	while( message != "exit" )
@@ -77,8 +84,14 @@ static int RunNexusCLI()
 		if( message == "hot-reload" )
 		{
 			PEEK_PYTHON_LOG;
-			core->CompileCoreScript();
-			continue;
+			if (!core->CompileCoreScript())
+			{
+				WARNING_LOG( "Hot Reload failed for core module. Terminating program out of bad state" );
+				PRINT_DELAY
+				break;
+			}
+			else
+				continue;
 		}
 
 		std::string host = message.substr( 0, message.find( ' ' ) ); // server or core
@@ -97,8 +110,7 @@ static int RunNexusCLI()
 		PEEK_PYTHON_LOG
 	}
 	DISPLAY_LOG( "Shutting down Mixing Desk" );
-	std::this_thread::sleep_for( std::chrono::milliseconds( 500 ) );
-
+	PRINT_DELAY
 	return 0;
 }
 

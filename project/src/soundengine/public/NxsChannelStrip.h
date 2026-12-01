@@ -110,7 +110,7 @@ public:
 	/** Called between beginEdit and endEdit to inform the handler that a given parameter has a new
 	 * value. This must be called in the UI-Thread context!
 	 * \note [UI-thread & Connected] */
-	tresult  performEdit( Vst::ParamID id, Vst::ParamValue valueNormalized ) override { printf( "performEdit called (%d, %f)\n", id, valueNormalized ); SMTG_DBPRT2( "performEdit called (%d, %f)\n", id, valueNormalized ); return kNotImplemented; }
+	tresult  performEdit( Vst::ParamID id, Vst::ParamValue valueNormalized ) override { nexus_util::PrintLog( stdout, "performEdit called (%d, %f)\n", id, valueNormalized ); SMTG_DBPRT2( "performEdit called (%d, %f)\n", id, valueNormalized ); return kNotImplemented; }
 
 	/** To be called after calling a performEdit (e.g. on mouse-click-up event).
 	 * This must be called in the UI-Thread context!

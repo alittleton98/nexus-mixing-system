@@ -108,11 +108,11 @@ namespace
 		const std::string text = FromOSString( Message );
 		if( ErrorLevel == AK::Monitor::ErrorLevel_Error )
 		{
-			std::fprintf( stderr, "> Wwise | ERROR | %s (PlayingID: %u, GameObject: %llu)\n", text.c_str(), ( unsigned )PlayingID, ( unsigned long long )GameObjectID );
+			nexus_util::PrintLog( stderr, "Wwise | ERROR | %s (PlayingID: %u, GameObject: %llu)\n", text.c_str(), ( unsigned )PlayingID, ( unsigned long long )GameObjectID );
 		}
 		else
 		{
-			std::fprintf( stdout, "> Wwise | %s\n", text.c_str() );
+			nexus_util::PrintLog( stdout, "Wwise | %s\n", text.c_str() );
 		}
 	}
 }

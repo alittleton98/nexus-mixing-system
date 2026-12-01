@@ -3,6 +3,8 @@
 #include <cctype>
 #include <cstring>
 #include <cstdio>
+#include <cstdarg>
+#include <ctime>
 #include <cassert>
 #include <iostream>
 #include <fstream>
@@ -51,16 +53,61 @@
 #define NEXUS_WITH_WIN32_SHARED_MEMORY NEXUS_PLATFORM_WINDOWS
 #endif
 
+#define PRINT_DELAY std::this_thread::sleep_for( std::chrono::milliseconds( 3000 ) );
+
+
+namespace nexus_util
+{
+	// Local wall clock time formatted for log lines, e.g. "[14:03:27.512] "
+	inline std::string LogTimestamp()
+	{
+		const auto now = std::chrono::system_clock::now();
+		const std::time_t time = std::chrono::system_clock::to_time_t( now );
+		const long long milliseconds = std::chrono::duration_cast< std::chrono::milliseconds >( now.time_since_epoch() ).count() % 1000;
+		std::tm localTime{};
+#if NEXUS_PLATFORM_WINDOWS
+		localtime_s( &localTime, &time );
+#else
+		localtime_r( &time, &localTime );
+#endif
+		char buffer[ 32 ];
+		std::snprintf( buffer, sizeof( buffer ), "[%02d:%02d:%02d.%03lld] ", localTime.tm_hour, localTime.tm_min, localTime.tm_sec, milliseconds );
+		return buffer;
+	}
+
+	// printf-style log output prefixed with the current timestamp
+	inline void PrintLog( FILE* stream, const char* format, ... )
+	{
+		std::string line = LogTimestamp();
+		va_list args;
+		va_start( args, format );
+		va_list argsCopy;
+		va_copy( argsCopy, args );
+		const int length = std::vsnprintf( nullptr, 0, format, argsCopy );
+		va_end( argsCopy );
+		if( length > 0 )
+		{
+			const std::size_t prefixLength = line.size();
+			line.resize( prefixLength + length + 1 );
+			std::vsnprintf( line.data() + prefixLength, length + 1, format, args );
+			line.resize( prefixLength + length );
+		}
+		va_end( args );
+		// Single write so concurrent log lines don't interleave
+		std::fputs( line.c_str(), stream );
+	}
+}
 
 #if defined(DEBUG_CONFIG) && DEBUG_CONFIG
-#define DISPLAY_LOG(string) std::fprintf(stdout, "> %s\n", string)
-#define DISPLAY_LOG_Func(string) std::fprintf(stdout, "> %s | %s\n", __func__, string)
-#define WARNING_LOG(string) std::fprintf(stdout, "> %s | WARNING | %s\n", __func__, string)
+#define DISPLAY_LOG(string) nexus_util::PrintLog(stdout, "%s\n", string)
+#define DISPLAY_LOG_Func(string) nexus_util::PrintLog(stdout, "%s | %s\n", __func__, string)
+#define WARNING_LOG(string) nexus_util::PrintLog(stdout, "%s | WARNING | %s\n", __func__, string)
 #else
 #define DISPLAY_LOG(string) ((void)0)
+#define DISPLAY_LOG_Func(string) ((void)0)
 #define WARNING_LOG(string) ((void)0)
 #endif
-#define ERROR_LOG(string) assert(false && string); fprintf(stderr, "> %s | ERROR | %s\n", __func__, string)
+#define ERROR_LOG(string) assert(false && string); nexus_util::PrintLog(stderr, "%s | ERROR | %s\n", __func__, string)
 
 namespace nexus_util
 {

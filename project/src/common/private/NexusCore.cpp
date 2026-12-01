@@ -43,7 +43,7 @@ bool NexusCore::InitializeCore( std::string CoreScriptPath )
 	}
 	catch( std::exception& e )
 	{
-		fprintf( stderr, "> Failed to attach Python stdout/stderr to the console: %s\n", e.what() );
+		nexus_util::PrintLog( stderr, "Failed to attach Python stdout/stderr to the console: %s\n", e.what() );
 	}
 #endif // NEXUS_PLATFORM_WINDOWS
 	return true;
@@ -102,7 +102,11 @@ bool NexusCore::InitializeScriptModule()
 		return false;
 	}
 
-	SCRIPT_EVENT( "OnSanityCheck", m_SelfPythonModule );
+	if( !SCRIPT_EVENT_RET_VALUE(bool, "OnSanityCheck", m_SelfPythonModule ) )
+	{
+		WARNING_LOG( "Core python module failed the Sanity Check. Every user script is required to have an OnSanityCheck function that returns true" );
+		return false;
+	}
 	PEEK_PYTHON_LOG;
 	END_PYTHON;
 	return true;
@@ -114,7 +118,7 @@ bool NexusCore::ShutdownScriptModule()
 // compile the for the core
 bool NexusCore::CompileCoreScript()
 {
-	DISPLAY_LOG( "Hot-Compiling  Core Script" );
+	DISPLAY_LOG( "Hot-Compiling Core Script" );
 	if( m_CoreScriptPath.length() < 1 )
 	{
 		ERROR_LOG( "No Core script provided. This should at least be the default path" );
@@ -160,9 +164,17 @@ bool NexusCore::CompileCoreScript()
 		return false;
 	}
 
-	return true;
-	END_PYTHON
+	if (!SCRIPT_EVENT_RET_VALUE(bool, "OnSanityCheck", m_SelfPythonModule ))
+	{
+		WARNING_LOG("Core python module failed the Sanity Check. Every user script is required to have an OnSanityCheck function that returns true");
 		return false;
+	}
+
+	END_PYTHON
+	PEEK_PYTHON_LOG
+	DISPLAY_LOG( "Core script module reloaded compiled successfully" );
+
+	return true;
 }
 
 APPLICATION_API_START

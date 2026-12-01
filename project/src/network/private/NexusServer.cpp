@@ -70,7 +70,7 @@ bool NexusServer::LoadUserScriptModule( const char* scriptName )
 	}
 	catch( std::exception& e )
 	{
-		std::cerr << "Error importing module '" << scriptName << "': " << e.what() << std::endl;
+		std::cerr << nexus_util::LogTimestamp() << "Error importing module '" << scriptName << "': " << e.what() << std::endl;
 		return false;
 	}
 
@@ -81,7 +81,7 @@ bool NexusServer::LoadUserScriptModule( const char* scriptName )
 	}
 	catch( std::exception& e )
 	{
-		std::cerr << "Error calling OnScriptModuleLoaded in '" << scriptName << "': " << e.what() << std::endl;
+		std::cerr << nexus_util::LogTimestamp() << "Error calling OnScriptModuleLoaded in '" << scriptName << "': " << e.what() << std::endl;
 		return false;
 	}
 
