@@ -1,3 +1,0 @@
-# Audio Plugins
-
-Waffles - plugin
