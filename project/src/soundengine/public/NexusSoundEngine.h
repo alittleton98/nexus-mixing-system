@@ -47,7 +47,13 @@
 #include "common.h"
 
 #ifndef NEXUSSOUNDENGINE_API
-#define NEXUSSOUNDENGINE_API NEXUS_EXPORT
+#ifdef NEXUS_SOUNDENGINE_STATIC
+#define NEXUSSOUNDENGINE_API
+#elif defined(NEXUS_SOUNDENGINE_EXPORT)
+#define NEXUSSOUNDENGINE_API __declspec(dllexport)
+#else
+#define NEXUSSOUNDENGINE_API __declspec(dllimport)
+#endif
 #endif
 
 using namespace Steinberg;
@@ -65,41 +71,21 @@ namespace NexusSoundEngineCallbacks
 
 #define MAX_INPUT_CHANNELS 512
 #define MAX_OUTPUT_CHANNELS 512
+#define MAX_MIX_GRAPH_PATH_LENGTH (MAX_INPUT_CHANNELS * MAX_INPUT_CHANNELS)
 #define DEFAULT_SAMPLERATE 48000
 #define ASIO_DEVICE_DEFAULT_CHANNELS 512
 // Game object used when a call is not bound to a specific emitter (matches DUMMY_GAMEOBJ in the Wwise UE plugin)
 #define NXS_WWISE_GLOBAL_GAMEOBJECT ((AkGameObjectID)0x2)
-// Interval of the Wwise update thread that calls AK::SoundEngine::RenderAudio (the UE plugin does this every engine tick)
-#define NXS_WWISE_UPDATE_INTERVAL_MS 16
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
 
-enum class EChannelConfiguration : unsigned short
-{
-	MONO = 1,
-	STEREO = 2,
-	QUAD = 4,
-	SURROUND = 6,
-	SURROUND_REAR = 8,
-	ATMOS = 12
-};
-
-namespace ChannelStripColors
-{
-	const int64_t Default_Blue = 0xFF29A3CC;
-	const int64_t Default_Green = 0xFF29CC29;
-	const int64_t Default_Red = 0xFFCC2929;
-	const int64_t Default_Yellow = 0xFFCCC729;
-	const int64_t Default_Orange = 0xFFCC6D29;
-	const int64_t Default_Purple = 0xFF8E29CC;
-}
 
 // Owns the Wwise low-level IO hook (defined in NxsWwiseSoundEngine.cpp so the SDK sample headers stay private)
 struct NxsWwiseIOHook;
 
 // Sound Engine class that serves as the host for the VST3 plugins, controller for the ASIO device, and Wwise Sound Engine API
-class NexusSoundEngine : public Vst::IHostApplication, public NexusScriptModule
+class NEXUSSOUNDENGINE_API NexusSoundEngine : public Vst::IHostApplication, public NexusScriptModule
 {
 public:
 	NexusSoundEngine();
@@ -130,6 +116,14 @@ public:
 	// Audio Signal 
 	// Always declared. Without ASIO support (non-Windows) it logs and returns false
 	bool InitializeASIODevice();
+	// Load the plugins but don't initialize them yet
+	bool LoadSignalChainPlugins();
+	// Setup the appropriate signal chain based on the loaded plugins
+	bool SetupSignalChain();
+	// Setups the necessary data structures to process the signal chain. Returns true if successful, false if the signal chain fails the sanity check on the buffer size.
+	bool LoadMixGraph();
+	// Run the signal processing through the signal paths
+	void ProcessMixGraph( void* InputBuffer, void* OutputBuffer );
 #if NEXUS_WITH_ASIO
 	long InitializeAsioStaticData();
 	ASIOError CreateAsioBuffers();
@@ -138,15 +132,22 @@ public:
 	long GetAsioInputLatency() { return mInputLatency; };
 	long GetAsioOutputLatency() { return mOutputLatency; };
 #endif // NEXUS_WITH_ASIO
-	bool LoadSignalChainPlugins();
 
-	// Sound Engine Loop
-	bool SoundEngineLoopFunc( float deltaTime );
+	// Sound Engine Jobs and Timekeeping
+public:
+	void ProcessListenerUpdates();				// Process any jobs that update listener positions and orientations	
+	void ProcessMotionJobs();					// Process any jobs that have emitters that are still in motion
+	void ProcessAutomationJobs();				// Process any jobs that set values on the signal chain (VST3 parameters)
+	void ProcessGameParameterUpdates();			// Process any jobs that update game parameters (RTPCs, Switches, etc.)
+	void IngestTransportInformation();			// Ingest any information needed to Update the transort
+	void ProcessCurrentFrameJobs();				// Process any jobs that are related to the current frame (e.g. Anything that should be done at a specific time. Margin of error is the frame delta)
+	void ProcessAsynchronousJobs();				// Process any jobs that are asynchronous and can be done at any time (e.g. loading banks, etc.). This is never called on the main thread
 
 // API Controls
 public:
 	// Default behavior is a stero channel strip added at the end
 	bool AddChannelToDesk( std::string TrackName = "", int ChannelCount = 2, int Index = -1 );
+	bool AddGroupToDesk( std::string GroupName = "", int ChannelCount = 2, int Index = -1 );
 	bool RemoveChannelFromDesk( int Index );
 	bool SetupMasteringBus( int ChannelCount = 2 );
 
@@ -155,6 +156,7 @@ public:
 	// with Unreal objects (AActor / UAkComponent / UAkAudioEvent...) replaced by Wwise IDs and names.
 	// Functions that are void in the plugin return bool here (true = the call reached the sound engine).
 	// ---------------------------------------------------------------------------------------------
+public:
 
 	// Lifecycle (FAkAudioDevice::Init / EnsureInitialized / Update / Teardown)
 	bool IsInteractiveSoundEngineInitialized() const { return m_bWwiseInitialized; }
@@ -368,8 +370,6 @@ private:
 								   AkCallbackFunc Callback, void* Cookie, bool bUnregisterGameObjectOnEnd );
 	bool AddPlayingID( AkUniqueID EventID, AkPlayingID PlayingID );
 	bool RemovePlayingID( AkUniqueID EventID, AkPlayingID PlayingID );
-	bool StartWwiseUpdateThread();
-	bool StopWwiseUpdateThread();
 
 	NxsWwiseIOHook* m_pWwiseIOHook = nullptr;
 	std::atomic<bool> m_bWwiseInitialized = false;
@@ -386,8 +386,15 @@ private:
 	std::unordered_set<AkGameObjectID> m_RegisteredGameObjects;
 	std::atomic<AkGameObjectID> m_NextTransientGameObjectID = ( AkGameObjectID )0x100000000ULL;
 
+	// Threads
 	std::thread m_WwiseUpdateThread;
+	std::map<std::atomic<bool>, std::thread*> m_SoundEngineAsyncThreads;
+	//m_SoundEngineTransportThread = ;
 	std::atomic<bool> m_bWwiseUpdateThreadRunning = false;
+	std::chrono::time_point<std::chrono::steady_clock, std::chrono::milliseconds> m_LastFrameStartTime;
+
+	std::vector<NxsChannelStrip*> m_ChannelStrips;
+
 };
 
 MODULE_API_START( NexusSoundEngineAPI );

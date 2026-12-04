@@ -39,16 +39,21 @@ bool NexusSoundEngine::InitializeSoundEngine()
 		return false;
 	}
 	python::module_ userScriptModule = core->m_SelfPythonModule;
+	m_LastFrameStartTime = std::chrono::time_point_cast< std::chrono::milliseconds >( std::chrono::steady_clock::now() );
 
 	SCRIPT_EVENT( "OnInitializeSoundEngine", userScriptModule );
 	//SCRIPT_EVENT_RET_VALUE( std::string, "set_channel_strip_plugin", userScriptModule );
 	PEEK_PYTHON_LOG;
 
+#if ASIO_DEVICE_ENABLED
+
 	if( !InitializeASIODevice() )
 		return false;
-
+#endif
 	if( !LoadSignalChainPlugins() )
 		return false;
+
+
 
 	return true;
 }
@@ -121,18 +126,18 @@ uint32 PLUGIN_API NexusSoundEngine::release()
 	return 1;
 }
 
-#if !NEXUS_WITH_ASIO
 bool NexusSoundEngine::InitializeASIODevice()
 {
+	bAsioDeviceInitialized = false;
+#if !NEXUS_WITH_ASIO // Enforces the ASIO device to be Windows only. The sound engine module still loads but has no hardware I/O on this platform
 	// ASIO is Windows only. The sound engine module still loads but has no hardware I/O on this platform
-	bAsioDeviceInitialized = false;
 	WARNING_LOG( "ASIO is not available on this platform. Audio device I/O is disabled" );
-	return false;
-}
-#else
-bool NexusSoundEngine::InitializeASIODevice()
-{
-	bAsioDeviceInitialized = false;
+	if( !bAsioDeviceInitialized )
+	{
+		return false;
+	}
+#endif
+
 	if( bAsioDeviceInitialized )
 	{
 #if DEBUG_CONFIG
@@ -271,8 +276,7 @@ ASIOTime* NexusSoundEngineCallbacks::OnBufferSwitchTimeInfo( ASIOTime* Parameter
 	if( !soundEngine )
 		return Parameters;
 
-	if( AK::SoundEngine::IsInitialized() )
-		AK::SoundEngine::RenderAudio();
+	//soundEngine->Tick();
 
 	long channelCount = ASIO_DEVICE_DEFAULT_CHANNELS;
 	channelCount = soundEngine->mInputChannels;
@@ -290,41 +294,7 @@ ASIOTime* NexusSoundEngineCallbacks::OnBufferSwitchTimeInfo( ASIOTime* Parameter
 		// - received input buffer from the assigned memory page
 		// - SSL channel strip (the VST plugin has its own signal processing that's done so it has modifications that can be made but it is considered a bespoke part of the chain)
 		// The SSL channel strip is the ultimate processor for the signal chain. There is no effects rack involved
-#if defined RUN_SIN_TEST
-		if( indexChannel == 0 )
-		{
-			static double phase = 0.0;
-			const double phaseIncrement = 2.0 * M_PI * 440.0 / soundEngine->mSampleRate; // 440 Hz tone
 
-			float* buffer = reinterpret_cast< float* >( inputBuffer );
-			for( int i = 0; i < 512; i++ )
-			{
-				buffer[ i ] += 0.1f * static_cast< float >( std::sin( phase ) );
-				if( buffer[ i ] > 1.f )
-					buffer[ i ] = 1.f; // Clamp at the ceiling
-				phase += phaseIncrement;
-				if( phase >= 2.0 * M_PI )
-					phase -= 2.0 * M_PI;
-			}
-		}
-
-		if( indexChannel == 1 )
-		{
-			static double phase = 0.0;
-			const double phaseIncrement = 2.0 * M_PI * 440.0 / soundEngine->mSampleRate; // 440 Hz tone
-
-			float* buffer = reinterpret_cast< float* >( inputBuffer );
-			for( int i = 0; i < 512; i++ )
-			{
-				buffer[ i ] += 0.1f * static_cast< float >( std::sin( phase ) );
-				if( buffer[ i ] > 1.f )
-					buffer[ i ] = 1.f; // Clamp at the ceiling
-				phase += phaseIncrement;
-				if( phase >= 2.0 * M_PI )
-					phase -= 2.0 * M_PI;
-			}
-		}
-#endif
 		// Passthrough signal
 		memcpy( outputBuffer, inputBuffer, bytesPerBuffer );
 	}
@@ -343,11 +313,25 @@ long NexusSoundEngineCallbacks::OnAsioMessage( long Selector, long Value, void* 
 
 		case kAsioSupportsTimeInfo:
 			return 1;       // <-- THIS is the actual switch to time-info mode
-
 	}
 	return 0;
 }
 #pragma endregion 
+bool NexusSoundEngine::SetupSignalChain()
+{
+	return true;
+}
+
+bool NexusSoundEngine::LoadMixGraph()
+{
+	return true;
+}
+
+void NexusSoundEngine::ProcessMixGraph( void* InputBuffer, void* OutputBuffer )
+{
+	//memcpy( OutputBuffer, InputBuffer, bytesPerBuffer );
+}
+
 
 long NexusSoundEngine::InitializeAsioStaticData( /*AudioDeviceDriverInfo* DriverInfo*/ )
 {
@@ -471,7 +455,6 @@ ASIOError NexusSoundEngine::CreateAsioBuffers()
 			{
 #if DEBUG_CONFIG
 				nexus_util::PrintLog( stdout, "ASIOGetLatencies (input: %d, output: %d);\n", mInputLatency, mOutputLatency );
-
 #endif
 			}
 		}
@@ -479,7 +462,7 @@ ASIOError NexusSoundEngine::CreateAsioBuffers()
 	return result;
 }
 
-#endif // NEXUS_WITH_ASIO
+//#endif // NEXUS_WITH_ASIO
 
 bool NexusSoundEngine::LoadSignalChainPlugins()
 {
@@ -543,11 +526,39 @@ bool NexusSoundEngine::LoadSignalChainPlugins()
 	return true;
 }
 
-bool NexusSoundEngine::SoundEngineLoopFunc( float deltaTime )
+void NexusSoundEngine::ProcessListenerUpdates()
 {
-	return UpdateInteractiveSoundEngine( deltaTime );
+	// Move the listener position and orientation if required
 }
 
+void NexusSoundEngine::ProcessMotionJobs()
+{
+	// Move any emitters that are still in motion. Any job labled motion should lerp in its intended direction and update the position of the game object in the Wwise sound engine.
+	// Emitters that reached their destination should be removed from the motion job list and marked as stationary
+}
+
+void NexusSoundEngine::ProcessAutomationJobs()
+{
+	// Process any jobs that set values on the signal chain (VST3 parameters). Done immediately prior to the signal processing of the current frame
+}
+
+void NexusSoundEngine::IngestTransportInformation()
+{
+	// Used for keeping track of linear time and the current position of the transport. This is used for scheduling events that need to happen at a specific time in the future (e.g. a sound effect that needs to be played at a specific time in the future)
+	// Transport is not always running 
+}
+
+void NexusSoundEngine::ProcessGameParameterUpdates()
+{
+	// Process any jobs that update game parameters (RTPCs, Switches, etc.)
+}
+void NexusSoundEngine::ProcessCurrentFrameJobs()
+{
+	// Process any jobs that are related to the current frame (e.g. Anything that should be done at a specific time. Margin of error is the frame delta)
+}
+
+void NexusSoundEngine::ProcessAsynchronousJobs()
+{}
 APPLICATION_API_START
 bool NEXUSSOUNDENGINE_API NexusSoundEngine_InitializeSoundEngine()
 {

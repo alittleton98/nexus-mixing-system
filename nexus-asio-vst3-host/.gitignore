@@ -1,0 +1,4 @@
+# Build output (CMake presets write to out/build/<preset>)
+out/
+# Visual Studio folder-mode cache
+.vs/

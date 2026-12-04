@@ -120,7 +120,7 @@ namespace
 #pragma region WWISE_LIFECYCLE
 NexusSoundEngine::~NexusSoundEngine()
 {
-	StopWwiseUpdateThread();
+	//StopWwiseUpdateThread();
 }
 
 // FAkAudioDevice::EnsureInitialized + FAkSoundEngineInitialization::Initialize
@@ -218,14 +218,14 @@ bool NexusSoundEngine::InitializeInteractiveSoundEngine()
 	DISPLAY_LOG( "Wwise SoundEngine successfully initialized" );
 
 	// The plugin calls RenderAudio from FAkAudioDevice::Update every engine tick; the CLI has no tick so a thread does it
-	StartWwiseUpdateThread();
+	//StartWwiseUpdateThread();
 	return true;
 }
 
 // FAkAudioDevice::Teardown + FAkSoundEngineInitialization::Finalize
 bool NexusSoundEngine::ShutdownInteractiveSoundEngine()
 {
-	StopWwiseUpdateThread();
+	//StopWwiseUpdateThread();
 
 	if( m_bWwiseInitialized )
 	{
@@ -315,38 +315,6 @@ bool NexusSoundEngine::UpdateInteractiveSoundEngine( float /*DeltaTime*/ )
 		return false;
 	}
 	return AK::SoundEngine::RenderAudio() == AK_Success;
-}
-
-bool NexusSoundEngine::StartWwiseUpdateThread()
-{
-	if( m_bWwiseUpdateThreadRunning )
-	{
-		return true;
-	}
-	m_bWwiseUpdateThreadRunning = true;
-	m_WwiseUpdateThread = std::thread( [ this ] ()
-									   {
-										   auto lastTime = std::chrono::steady_clock::now();
-										   while( m_bWwiseUpdateThreadRunning )
-										   {
-											   std::this_thread::sleep_for( std::chrono::milliseconds( NXS_WWISE_UPDATE_INTERVAL_MS ) );
-											   const auto now = std::chrono::steady_clock::now();
-											   const float deltaTime = std::chrono::duration<float>( now - lastTime ).count();
-											   lastTime = now;
-											   UpdateInteractiveSoundEngine( deltaTime );
-										   }
-									   } );
-	return true;
-}
-
-bool NexusSoundEngine::StopWwiseUpdateThread()
-{
-	m_bWwiseUpdateThreadRunning = false;
-	if( m_WwiseUpdateThread.joinable() )
-	{
-		m_WwiseUpdateThread.join();
-	}
-	return true;
 }
 
 bool NexusSoundEngine::Suspend( bool bRenderAnyway )
