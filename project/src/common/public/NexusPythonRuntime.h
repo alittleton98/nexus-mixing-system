@@ -14,14 +14,14 @@
 #define NMS_PYTHON_HOME_REL "python"
 #endif
 
-inline std::filesystem::path NexusExecutableDirectory()
+inline filesystem::path NexusExecutableDirectory()
 {
 #if NEXUS_PLATFORM_WINDOWS
 	wchar_t buffer[ MAX_PATH ];
 	const DWORD length = GetModuleFileNameW( nullptr, buffer, MAX_PATH );
-	return std::filesystem::path( std::wstring( buffer, length ) ).parent_path();
+	return filesystem::path( wstring( buffer, length ) ).parent_path();
 #else
-	return std::filesystem::canonical( "/proc/self/exe" ).parent_path();
+	return filesystem::canonical( "/proc/self/exe" ).parent_path();
 #endif
 }
 
@@ -30,8 +30,8 @@ inline void NexusInitializePythonInterpreter()
 	PyConfig config;
 	// Isolated: ignore PYTHONHOME/PYTHONPATH and the user's site-packages on this machine
 	PyConfig_InitIsolatedConfig( &config );
-	const std::filesystem::path home = NexusExecutableDirectory() / NMS_PYTHON_HOME_REL;
-	if( std::filesystem::exists( home ) )
+	const filesystem::path home = NexusExecutableDirectory() / NMS_PYTHON_HOME_REL;
+	if( filesystem::exists( home ) )
 	{
 #if NEXUS_PLATFORM_WINDOWS
 		PyConfig_SetString( &config, &config.home, home.wstring().c_str() );

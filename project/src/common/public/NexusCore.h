@@ -9,7 +9,7 @@ public:
 	static NexusCore* Get() { return &NexusCore::globalCore; };
 public:
 
-	bool InitializeCore( std::string CoreScriptPath );
+	bool InitializeCore( string CoreScriptPath );
 	bool ShutdownCore();
 	// Load the user's script module that defines how the core behaves and its setup configuration
 	bool InitializeScriptModule() override;
@@ -18,11 +18,11 @@ public:
 	bool CompileCoreScript();
 	bool IsInitialized() const { return m_bInitialized; }
 
-	//void CallScriptFunction( std::string FunctionName );
+	//void CallScriptFunction( string FunctionName );
 private:
 	bool m_bInitialized = false;
 	bool m_bInterpreterInitialized = false;
-	std::string m_CoreScriptPath = "";
+	string m_CoreScriptPath = "";
 	python::module_ m_CoreModule;
 };
 

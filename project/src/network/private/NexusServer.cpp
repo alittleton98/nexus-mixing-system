@@ -68,9 +68,9 @@ bool NexusServer::LoadUserScriptModule( const char* scriptName )
 	{
 		scriptModule = python::module_::import( scriptName );
 	}
-	catch( std::exception& e )
+	catch( exception& e )
 	{
-		std::cerr << nexus_util::LogTimestamp() << "Error importing module '" << scriptName << "': " << e.what() << std::endl;
+		cerr << nexus_util::LogTimestamp() << "Error importing module '" << scriptName << "': " << e.what() << endl;
 		return false;
 	}
 
@@ -79,9 +79,9 @@ bool NexusServer::LoadUserScriptModule( const char* scriptName )
 		python::object result = scriptModule.attr( "OnScriptModuleLoaded" )( );
 		bIsLoaded = result.cast<bool>();
 	}
-	catch( std::exception& e )
+	catch( exception& e )
 	{
-		std::cerr << nexus_util::LogTimestamp() << "Error calling OnScriptModuleLoaded in '" << scriptName << "': " << e.what() << std::endl;
+		cerr << nexus_util::LogTimestamp() << "Error calling OnScriptModuleLoaded in '" << scriptName << "': " << e.what() << endl;
 		return false;
 	}
 

@@ -5,8 +5,8 @@
 struct NxsRemoteClient
 {
 	int ClientID;
-	std::string ClientName;
-	std::string ClientIP;
+	string ClientName;
+	string ClientIP;
 	int ClientPort;
 };
 
@@ -35,6 +35,6 @@ private:
 	bool m_bInitialized = false;
 	bool m_bInterpreterInitialized = false;
 	NxsRemoteClient* m_MasterClient;
-	std::vector<NxsRemoteClient*> m_RemoteClients;
-	std::thread m_ConnectionLobbyThread;
+	vector<NxsRemoteClient*> m_RemoteClients;
+	thread m_ConnectionLobbyThread;
 };

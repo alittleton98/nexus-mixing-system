@@ -23,11 +23,11 @@ static int RunNexusCLI()
 		PRINT_DELAY
 		return -1;
 	}
-	std::string inputPath = "";
+	string inputPath = "";
 	
-	std::cout << "Enter path to script file or hit enter to use the default\n";
-	std::cout << "> ";
-	if( !std::getline( std::cin, inputPath ) )
+	cout << "Enter path to script file or hit enter to use the default\n";
+	cout << "> ";
+	if( !getline( cin, inputPath ) )
 	{
 		WARNING_LOG("No script path provided. Using Default");
 	}
@@ -64,11 +64,11 @@ static int RunNexusCLI()
 
 
 
-	std::string message = "";
+	string message = "";
 	while( message != "exit" )
 	{
-		std::cout << "> ";
-		if( !std::getline( std::cin, message ) )
+		cout << "> ";
+		if( !getline( cin, message ) )
 		{
 			break; // stdin closed (EOF)
 		}
@@ -86,7 +86,7 @@ static int RunNexusCLI()
 				continue;
 		}
 
-		std::string host = message.substr( 0, message.find( ' ' ) ); // server or core
+		string host = message.substr( 0, message.find( ' ' ) ); // server or core
 		if( host == "server" )
 		{
 			// run server command 

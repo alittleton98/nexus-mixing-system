@@ -43,10 +43,10 @@ struct NexusSoundEngine::NxsEventCallbackPackage
 
 namespace
 {
-	using AkOSString = std::basic_string<AkOSChar>;
+	using AkOSString = basic_string<AkOSChar>;
 
 	// AkOSChar is wchar_t on Windows and char on POSIX platforms
-	AkOSString ToOSString( const std::string& InString )
+	AkOSString ToOSString( const string& InString )
 	{
 #if NEXUS_PLATFORM_WINDOWS
 		if( InString.empty() )
@@ -62,23 +62,23 @@ namespace
 #endif
 	}
 
-	std::string FromOSString( const AkOSChar* InString )
+	string FromOSString( const AkOSChar* InString )
 	{
 		if( !InString )
 		{
-			return std::string();
+			return string();
 		}
 #if NEXUS_PLATFORM_WINDOWS
 		const int length = WideCharToMultiByte( CP_UTF8, 0, InString, -1, nullptr, 0, nullptr, nullptr );
 		if( length <= 1 )
 		{
-			return std::string();
+			return string();
 		}
-		std::string result( ( size_t )length - 1, '\0' );
+		string result( ( size_t )length - 1, '\0' );
 		WideCharToMultiByte( CP_UTF8, 0, InString, -1, result.data(), length, nullptr, nullptr );
 		return result;
 #else
-		return std::string( InString );
+		return string( InString );
 #endif
 	}
 
@@ -96,7 +96,7 @@ namespace
 		}
 	}
 
-	const char* NullIfEmpty( const std::string& InString )
+	const char* NullIfEmpty( const string& InString )
 	{
 		return InString.empty() ? nullptr : InString.c_str();
 	}
@@ -105,7 +105,7 @@ namespace
 	void NxsWwiseLocalOutput( AK::Monitor::ErrorCode /*ErrorCode*/, const AkOSChar* Message, AK::Monitor::ErrorLevel ErrorLevel,
 							  AkPlayingID PlayingID, AkGameObjectID GameObjectID )
 	{
-		const std::string text = FromOSString( Message );
+		const string text = FromOSString( Message );
 		if( ErrorLevel == AK::Monitor::ErrorLevel_Error )
 		{
 			nexus_util::PrintLog( stderr, "Wwise | ERROR | %s (PlayingID: %u, GameObject: %llu)\n", text.c_str(), ( unsigned )PlayingID, ( unsigned long long )GameObjectID );
@@ -131,7 +131,7 @@ bool NexusSoundEngine::InitializeInteractiveSoundEngine()
 		return true;
 	}
 
-	DISPLAY_LOG( std::format( "Wwise(R) SDK Version {}.{}.{} Build {}", AK_WWISESDK_VERSION_MAJOR, AK_WWISESDK_VERSION_MINOR,
+	DISPLAY_LOG( format( "Wwise(R) SDK Version {}.{}.{} Build {}", AK_WWISESDK_VERSION_MAJOR, AK_WWISESDK_VERSION_MINOR,
 				 AK_WWISESDK_VERSION_SUBMINOR, AK_WWISESDK_VERSION_BUILD ).c_str() );
 
 // Default initialization structure (FAkInitializationStructure)
@@ -155,7 +155,7 @@ bool NexusSoundEngine::InitializeInteractiveSoundEngine()
 #ifndef AK_OPTIMIZED
 	AkCommSettings commSettings;
 	AK::Comm::GetDefaultInitSettings( commSettings );
-	std::strncpy( commSettings.szAppNetworkName, "Nexus Mixing System", AK_COMM_SETTINGS_MAX_STRING_SIZE - 1 );
+	strncpy( commSettings.szAppNetworkName, "Nexus Mixing System", AK_COMM_SETTINGS_MAX_STRING_SIZE - 1 );
 	commSettings.szAppNetworkName[ AK_COMM_SETTINGS_MAX_STRING_SIZE - 1 ] = '\0';
 #endif
 
@@ -206,7 +206,7 @@ bool NexusSoundEngine::InitializeInteractiveSoundEngine()
 	}
 	else
 	{
-		DISPLAY_LOG( std::format( "Wwise remote connection application name: {}", commSettings.szAppNetworkName ).c_str() );
+		DISPLAY_LOG( format( "Wwise remote connection application name: {}", commSettings.szAppNetworkName ).c_str() );
 	}
 #endif
 
@@ -267,7 +267,7 @@ bool NexusSoundEngine::ShutdownInteractiveSoundEngine()
 
 	// No more callbacks can arrive once the sound engine is terminated
 	{
-		std::lock_guard<std::mutex> lock( m_WwiseEventMutex );
+		lock_guard<mutex> lock( m_WwiseEventMutex );
 		for( auto& entry : m_PlayingIDToCallbackPackage )
 		{
 			delete entry.second;
@@ -276,7 +276,7 @@ bool NexusSoundEngine::ShutdownInteractiveSoundEngine()
 		m_EventToPlayingIDMap.clear();
 	}
 	{
-		std::lock_guard<std::mutex> lock( m_WwiseListenerMutex );
+		lock_guard<mutex> lock( m_WwiseListenerMutex );
 		m_DefaultListeners.clear();
 		m_RegisteredGameObjects.clear();
 		m_SpatialAudioListener = AK_INVALID_GAME_OBJECT;
@@ -284,7 +284,7 @@ bool NexusSoundEngine::ShutdownInteractiveSoundEngine()
 	return true;
 }
 
-bool NexusSoundEngine::SetupWwiseSoundEngine( const std::string& SoundBankBasePath, const std::string& Language )
+bool NexusSoundEngine::SetupWwiseSoundEngine( const string& SoundBankBasePath, const string& Language )
 {
 	NXS_WWISE_REQUIRE_INIT( false );
 
@@ -352,7 +352,7 @@ bool NexusSoundEngine::SetLocalOutput()
 	return AK::Monitor::SetLocalOutput( AK::Monitor::ErrorLevel_All, &NxsWwiseLocalOutput ) == AK_Success;
 }
 
-bool NexusSoundEngine::SetBasePath( const std::string& BasePath )
+bool NexusSoundEngine::SetBasePath( const string& BasePath )
 {
 	if( !m_pWwiseIOHook )
 	{
@@ -379,13 +379,13 @@ bool NexusSoundEngine::SetBasePath( const std::string& BasePath )
 #pragma endregion
 
 #pragma region WWISE_SOUNDBANKS
-AKRESULT NexusSoundEngine::LoadBank( const std::string& BankName, AkBankID& OutBankID )
+AKRESULT NexusSoundEngine::LoadBank( const string& BankName, AkBankID& OutBankID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::LoadBank( BankName.c_str(), OutBankID );
 }
 
-AKRESULT NexusSoundEngine::LoadBank( const std::string& BankName, AkBankCallbackFunc BankCallback, void* Cookie, AkBankID& OutBankID )
+AKRESULT NexusSoundEngine::LoadBank( const string& BankName, AkBankCallbackFunc BankCallback, void* Cookie, AkBankID& OutBankID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::LoadBank( BankName.c_str(), BankCallback, Cookie, OutBankID );
@@ -402,13 +402,13 @@ AKRESULT NexusSoundEngine::LoadBankFromMemory( const void* MemoryPtr, AkUInt32 M
 	return AK::SoundEngine::LoadBankMemoryCopy( MemoryPtr, MemorySize, OutBankID, OutBankType );
 }
 
-AKRESULT NexusSoundEngine::UnloadBank( const std::string& BankName )
+AKRESULT NexusSoundEngine::UnloadBank( const string& BankName )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::UnloadBank( BankName.c_str(), nullptr );
 }
 
-AKRESULT NexusSoundEngine::UnloadBank( const std::string& BankName, AkBankCallbackFunc BankCallback, void* Cookie )
+AKRESULT NexusSoundEngine::UnloadBank( const string& BankName, AkBankCallbackFunc BankCallback, void* Cookie )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::UnloadBank( BankName.c_str(), nullptr, BankCallback, Cookie );
@@ -439,7 +439,7 @@ bool NexusSoundEngine::ClearSoundBanksAndMedia()
 	NXS_WWISE_REQUIRE_INIT( false );
 	StopAllSounds();
 	AK::SoundEngine::RenderAudio();
-	std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
+	this_thread::sleep_for( chrono::milliseconds( 100 ) );
 	return AK::SoundEngine::ClearBanks() == AK_Success;
 }
 
@@ -455,7 +455,7 @@ AKRESULT NexusSoundEngine::TryUnsetMedia( AkSourceSettings* SourceSettings, AkUI
 	return AK::SoundEngine::TryUnsetMedia( SourceSettings, NumSourceSettings, OutUnsetResults );
 }
 
-AkUInt32 NexusSoundEngine::GetShortIDFromString( const std::string& InString )
+AkUInt32 NexusSoundEngine::GetShortIDFromString( const string& InString )
 {
 	if( InString.empty() )
 	{
@@ -466,23 +466,23 @@ AkUInt32 NexusSoundEngine::GetShortIDFromString( const std::string& InString )
 #pragma endregion
 
 #pragma region WWISE_LOCALIZATION
-std::string NexusSoundEngine::GetCurrentAudioCulture() const
+string NexusSoundEngine::GetCurrentAudioCulture() const
 {
 	if( !AK::IAkStreamMgr::Get() )
 	{
-		return std::string();
+		return string();
 	}
 	return FromOSString( AK::StreamMgr::GetCurrentLanguage() );
 }
 
-std::string NexusSoundEngine::GetDefaultLanguage() const
+string NexusSoundEngine::GetDefaultLanguage() const
 {
 	// TODO: The plugin reads the default language from the Wwise project database (WwiseProjectDatabase), which is
 	// part of the project/cooking tooling that is not ported. Read it from the generated ProjectInfo.json when available.
 	return "English(US)";
 }
 
-bool NexusSoundEngine::SetCurrentAudioCulture( const std::string& WwiseLanguage )
+bool NexusSoundEngine::SetCurrentAudioCulture( const string& WwiseLanguage )
 {
 	if( !AK::IAkStreamMgr::Get() )
 	{
@@ -512,7 +512,7 @@ void NexusSoundEngine::OnWwiseEventCallback( AkCallbackType in_eType, AkCallback
 	AkCallbackFunc userCallback = nullptr;
 	void* userCookie = nullptr;
 	{
-		std::lock_guard<std::mutex> lock( soundEngine->m_WwiseEventMutex );
+		lock_guard<mutex> lock( soundEngine->m_WwiseEventMutex );
 		if( ( package->UserCallbackMask & in_eType ) != 0 )
 		{
 			userCallback = package->UserCallback;
@@ -536,7 +536,7 @@ void NexusSoundEngine::OnWwiseEventCallback( AkCallbackType in_eType, AkCallback
 		if( package->TransientGameObjectID != AK_INVALID_GAME_OBJECT )
 		{
 			AK::SoundEngine::UnregisterGameObj( package->TransientGameObjectID );
-			std::lock_guard<std::mutex> lock( soundEngine->m_WwiseListenerMutex );
+			lock_guard<mutex> lock( soundEngine->m_WwiseListenerMutex );
 			soundEngine->m_RegisteredGameObjects.erase( package->TransientGameObjectID );
 		}
 		delete package;
@@ -569,7 +569,7 @@ AkPlayingID NexusSoundEngine::PostEventInternal( AkUniqueID EventID, const char*
 	const AkUInt32 flags = package->UserCallbackMask | AK_EndOfEvent;
 
 	// Hold the lock across PostEvent so AK_EndOfEvent cannot remove the playing ID before it is added
-	std::lock_guard<std::mutex> lock( m_WwiseEventMutex );
+	lock_guard<mutex> lock( m_WwiseEventMutex );
 	const AkPlayingID playingID = AK::SoundEngine::PostEvent( EventID, GameObjectID, flags, &NexusSoundEngine::OnWwiseEventCallback, package );
 	if( playingID == AK_INVALID_PLAYING_ID )
 	{
@@ -588,13 +588,13 @@ AkPlayingID NexusSoundEngine::PostEventInternal( AkUniqueID EventID, const char*
 
 bool NexusSoundEngine::AddPlayingID( AkUniqueID EventID, AkPlayingID PlayingID )
 {
-	std::lock_guard<std::mutex> lock( m_WwiseEventMutex );
+	lock_guard<mutex> lock( m_WwiseEventMutex );
 	return m_EventToPlayingIDMap[ EventID ].insert( PlayingID ).second;
 }
 
 bool NexusSoundEngine::RemovePlayingID( AkUniqueID EventID, AkPlayingID PlayingID )
 {
-	std::lock_guard<std::mutex> lock( m_WwiseEventMutex );
+	lock_guard<mutex> lock( m_WwiseEventMutex );
 	m_PlayingIDToCallbackPackage.erase( PlayingID );
 	auto eventIt = m_EventToPlayingIDMap.find( EventID );
 	if( eventIt == m_EventToPlayingIDMap.end() )
@@ -609,7 +609,7 @@ bool NexusSoundEngine::RemovePlayingID( AkUniqueID EventID, AkPlayingID PlayingI
 	return removed;
 }
 
-AkPlayingID NexusSoundEngine::PostEvent( const std::string& EventName, AkGameObjectID GameObjectID, AkUInt32 CallbackMask, AkCallbackFunc Callback, void* Cookie )
+AkPlayingID NexusSoundEngine::PostEvent( const string& EventName, AkGameObjectID GameObjectID, AkUInt32 CallbackMask, AkCallbackFunc Callback, void* Cookie )
 {
 	return PostEventInternal( AK_INVALID_UNIQUE_ID, EventName.c_str(), GameObjectID, CallbackMask, Callback, Cookie, false );
 }
@@ -619,7 +619,7 @@ AkPlayingID NexusSoundEngine::PostEvent( AkUniqueID EventID, AkGameObjectID Game
 	return PostEventInternal( EventID, nullptr, GameObjectID, CallbackMask, Callback, Cookie, false );
 }
 
-AkPlayingID NexusSoundEngine::PostEventAtLocation( const std::string& EventName, const AkSoundPosition& Position, AkUInt32 CallbackMask, AkCallbackFunc Callback, void* Cookie )
+AkPlayingID NexusSoundEngine::PostEventAtLocation( const string& EventName, const AkSoundPosition& Position, AkUInt32 CallbackMask, AkCallbackFunc Callback, void* Cookie )
 {
 	return PostEventAtLocation( GetShortIDFromString( EventName ), Position, CallbackMask, Callback, Cookie );
 }
@@ -651,7 +651,7 @@ bool NexusSoundEngine::ExecuteActionOnPlayingID( AK::SoundEngine::AkActionOnEven
 	return true;
 }
 
-AKRESULT NexusSoundEngine::SeekOnEvent( const std::string& EventName, AkGameObjectID GameObjectID, AkReal32 Percent, bool bSeekToNearestMarker, AkPlayingID PlayingID )
+AKRESULT NexusSoundEngine::SeekOnEvent( const string& EventName, AkGameObjectID GameObjectID, AkReal32 Percent, bool bSeekToNearestMarker, AkPlayingID PlayingID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::SeekOnEvent( EventName.c_str(), GameObjectID, Percent, bSeekToNearestMarker, PlayingID );
@@ -669,7 +669,7 @@ bool NexusSoundEngine::CancelEventCallbackCookie( void* Cookie )
 	// The engine only sees the internal packages, so user cookies are cleared here. AK_EndOfEvent still arrives for cleanup.
 	bool found = false;
 	{
-		std::lock_guard<std::mutex> lock( m_WwiseEventMutex );
+		lock_guard<mutex> lock( m_WwiseEventMutex );
 		for( auto& entry : m_PlayingIDToCallbackPackage )
 		{
 			if( entry.second && entry.second->UserCookie == Cookie )
@@ -686,7 +686,7 @@ bool NexusSoundEngine::CancelEventCallbackCookie( void* Cookie )
 bool NexusSoundEngine::CancelEventCallback( AkPlayingID PlayingID )
 {
 	NXS_WWISE_REQUIRE_INIT( false );
-	std::lock_guard<std::mutex> lock( m_WwiseEventMutex );
+	lock_guard<mutex> lock( m_WwiseEventMutex );
 	auto it = m_PlayingIDToCallbackPackage.find( PlayingID );
 	if( it == m_PlayingIDToCallbackPackage.end() || !it->second )
 	{
@@ -699,14 +699,14 @@ bool NexusSoundEngine::CancelEventCallback( AkPlayingID PlayingID )
 
 bool NexusSoundEngine::IsPlayingIDActive( AkUniqueID EventID, AkPlayingID PlayingID )
 {
-	std::lock_guard<std::mutex> lock( m_WwiseEventMutex );
+	lock_guard<mutex> lock( m_WwiseEventMutex );
 	auto it = m_EventToPlayingIDMap.find( EventID );
 	return it != m_EventToPlayingIDMap.end() && it->second.count( PlayingID ) > 0;
 }
 
 bool NexusSoundEngine::IsEventIDActive( AkUniqueID EventID )
 {
-	std::lock_guard<std::mutex> lock( m_WwiseEventMutex );
+	lock_guard<mutex> lock( m_WwiseEventMutex );
 	auto it = m_EventToPlayingIDMap.find( EventID );
 	return it != m_EventToPlayingIDMap.end() && !it->second.empty();
 }
@@ -714,9 +714,9 @@ bool NexusSoundEngine::IsEventIDActive( AkUniqueID EventID )
 bool NexusSoundEngine::StopEventID( AkUniqueID EventID )
 {
 	NXS_WWISE_REQUIRE_INIT( false );
-	std::vector<AkPlayingID> playingIDs;
+	vector<AkPlayingID> playingIDs;
 	{
-		std::lock_guard<std::mutex> lock( m_WwiseEventMutex );
+		lock_guard<mutex> lock( m_WwiseEventMutex );
 		auto it = m_EventToPlayingIDMap.find( EventID );
 		if( it == m_EventToPlayingIDMap.end() )
 		{
@@ -772,7 +772,7 @@ bool NexusSoundEngine::PauseGameObject( AkGameObjectID GameObjectID, AkTimeMs Tr
 	{
 		return false;
 	}
-	std::vector<AkPlayingID> playingIDs( count );
+	vector<AkPlayingID> playingIDs( count );
 	if( count > 0 && AK::SoundEngine::Query::GetPlayingIDsFromGameObject( GameObjectID, count, playingIDs.data() ) != AK_Success )
 	{
 		return false;
@@ -792,7 +792,7 @@ bool NexusSoundEngine::ResumeGameObject( AkGameObjectID GameObjectID, AkTimeMs T
 	{
 		return false;
 	}
-	std::vector<AkPlayingID> playingIDs( count );
+	vector<AkPlayingID> playingIDs( count );
 	if( count > 0 && AK::SoundEngine::Query::GetPlayingIDsFromGameObject( GameObjectID, count, playingIDs.data() ) != AK_Success )
 	{
 		return false;
@@ -806,7 +806,7 @@ bool NexusSoundEngine::ResumeGameObject( AkGameObjectID GameObjectID, AkTimeMs T
 #pragma endregion
 
 #pragma region WWISE_PARAMETERS
-AKRESULT NexusSoundEngine::SetRTPCValue( const std::string& RtpcName, AkRtpcValue Value, AkInt32 InterpolationTimeMs, AkGameObjectID GameObjectID )
+AKRESULT NexusSoundEngine::SetRTPCValue( const string& RtpcName, AkRtpcValue Value, AkInt32 InterpolationTimeMs, AkGameObjectID GameObjectID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::SetRTPCValue( RtpcName.c_str(), Value, GameObjectID, InterpolationTimeMs );
@@ -824,7 +824,7 @@ AKRESULT NexusSoundEngine::SetRTPCValueByPlayingID( AkRtpcID RtpcID, AkRtpcValue
 	return AK::SoundEngine::SetRTPCValueByPlayingID( RtpcID, Value, PlayingID, InterpolationTimeMs );
 }
 
-AKRESULT NexusSoundEngine::GetRTPCValue( const std::string& RtpcName, AkGameObjectID GameObjectID, AkPlayingID PlayingID, AkRtpcValue& OutValue, AK::SoundEngine::Query::RTPCValue_type& InOutValueType )
+AKRESULT NexusSoundEngine::GetRTPCValue( const string& RtpcName, AkGameObjectID GameObjectID, AkPlayingID PlayingID, AkRtpcValue& OutValue, AK::SoundEngine::Query::RTPCValue_type& InOutValueType )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::Query::GetRTPCValue( RtpcName.c_str(), GameObjectID, PlayingID, OutValue, InOutValueType );
@@ -836,7 +836,7 @@ AKRESULT NexusSoundEngine::GetRTPCValue( AkRtpcID RtpcID, AkGameObjectID GameObj
 	return AK::SoundEngine::Query::GetRTPCValue( RtpcID, GameObjectID, PlayingID, OutValue, InOutValueType );
 }
 
-AKRESULT NexusSoundEngine::ResetRTPCValue( const std::string& RtpcName, AkGameObjectID GameObjectID, AkInt32 InterpolationTimeMs )
+AKRESULT NexusSoundEngine::ResetRTPCValue( const string& RtpcName, AkGameObjectID GameObjectID, AkInt32 InterpolationTimeMs )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::ResetRTPCValue( RtpcName.c_str(), GameObjectID, InterpolationTimeMs );
@@ -848,7 +848,7 @@ AKRESULT NexusSoundEngine::ResetRTPCValue( AkRtpcID RtpcID, AkGameObjectID GameO
 	return AK::SoundEngine::ResetRTPCValue( RtpcID, GameObjectID, InterpolationTimeMs );
 }
 
-AKRESULT NexusSoundEngine::SetState( const std::string& StateGroup, const std::string& State )
+AKRESULT NexusSoundEngine::SetState( const string& StateGroup, const string& State )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::SetState( StateGroup.c_str(), State.c_str() );
@@ -860,7 +860,7 @@ AKRESULT NexusSoundEngine::SetState( AkStateGroupID StateGroup, AkStateID State 
 	return AK::SoundEngine::SetState( StateGroup, State );
 }
 
-AKRESULT NexusSoundEngine::SetSwitch( const std::string& SwitchGroup, const std::string& SwitchState, AkGameObjectID GameObjectID )
+AKRESULT NexusSoundEngine::SetSwitch( const string& SwitchGroup, const string& SwitchState, AkGameObjectID GameObjectID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::SetSwitch( SwitchGroup.c_str(), SwitchState.c_str(), GameObjectID );
@@ -872,7 +872,7 @@ AKRESULT NexusSoundEngine::SetSwitch( AkSwitchGroupID SwitchGroup, AkSwitchState
 	return AK::SoundEngine::SetSwitch( SwitchGroup, SwitchState, GameObjectID );
 }
 
-AKRESULT NexusSoundEngine::PostTrigger( const std::string& Trigger, AkGameObjectID GameObjectID )
+AKRESULT NexusSoundEngine::PostTrigger( const string& Trigger, AkGameObjectID GameObjectID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::PostTrigger( Trigger.c_str(), GameObjectID );
@@ -886,14 +886,14 @@ AKRESULT NexusSoundEngine::PostTrigger( AkTriggerID TriggerID, AkGameObjectID Ga
 #pragma endregion
 
 #pragma region WWISE_GAMEOBJECTS
-AKRESULT NexusSoundEngine::RegisterGameObject( AkGameObjectID GameObjectID, const std::string& Name )
+AKRESULT NexusSoundEngine::RegisterGameObject( AkGameObjectID GameObjectID, const string& Name )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	const AKRESULT result = Name.empty() ? AK::SoundEngine::RegisterGameObj( GameObjectID )
 		: AK::SoundEngine::RegisterGameObj( GameObjectID, Name.c_str() );
 	if( result == AK_Success )
 	{
-		std::lock_guard<std::mutex> lock( m_WwiseListenerMutex );
+		lock_guard<mutex> lock( m_WwiseListenerMutex );
 		m_RegisteredGameObjects.insert( GameObjectID );
 	}
 	return result;
@@ -905,7 +905,7 @@ AKRESULT NexusSoundEngine::UnregisterGameObject( AkGameObjectID GameObjectID )
 	// FAkAudioDevice::UnregisterComponent also drops the object from the listener sets
 	bool wasDefaultListener = false;
 	{
-		std::lock_guard<std::mutex> lock( m_WwiseListenerMutex );
+		lock_guard<mutex> lock( m_WwiseListenerMutex );
 		wasDefaultListener = m_DefaultListeners.count( GameObjectID ) > 0;
 	}
 	if( wasDefaultListener )
@@ -913,7 +913,7 @@ AKRESULT NexusSoundEngine::UnregisterGameObject( AkGameObjectID GameObjectID )
 		RemoveDefaultListener( GameObjectID );
 	}
 	const AKRESULT result = AK::SoundEngine::UnregisterGameObj( GameObjectID );
-	std::lock_guard<std::mutex> lock( m_WwiseListenerMutex );
+	lock_guard<mutex> lock( m_WwiseListenerMutex );
 	m_RegisteredGameObjects.erase( GameObjectID );
 	return result;
 }
@@ -940,7 +940,7 @@ AKRESULT NexusSoundEngine::SetListenerPosition( AkGameObjectID ListenerID, const
 	return SetGameObjectPosition( ListenerID, Position );
 }
 
-AKRESULT NexusSoundEngine::SetMultiplePositions( AkGameObjectID GameObjectID, const std::vector<AkSoundPosition>& Positions,
+AKRESULT NexusSoundEngine::SetMultiplePositions( AkGameObjectID GameObjectID, const vector<AkSoundPosition>& Positions,
 												 AK::SoundEngine::MultiPositionType MultiPositionType )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
@@ -951,7 +951,7 @@ AKRESULT NexusSoundEngine::SetMultiplePositions( AkGameObjectID GameObjectID, co
 	return AK::SoundEngine::SetMultiplePositions( GameObjectID, Positions.data(), ( AkUInt16 )Positions.size(), MultiPositionType );
 }
 
-AKRESULT NexusSoundEngine::SetMultiplePositions( AkGameObjectID GameObjectID, const std::vector<AkChannelEmitter>& Emitters,
+AKRESULT NexusSoundEngine::SetMultiplePositions( AkGameObjectID GameObjectID, const vector<AkChannelEmitter>& Emitters,
 												 AK::SoundEngine::MultiPositionType MultiPositionType )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
@@ -962,7 +962,7 @@ AKRESULT NexusSoundEngine::SetMultiplePositions( AkGameObjectID GameObjectID, co
 	return AK::SoundEngine::SetMultiplePositions( GameObjectID, Emitters.data(), ( AkUInt16 )Emitters.size(), MultiPositionType );
 }
 
-AKRESULT NexusSoundEngine::SetListeners( AkGameObjectID EmitterID, const std::vector<AkGameObjectID>& Listeners )
+AKRESULT NexusSoundEngine::SetListeners( AkGameObjectID EmitterID, const vector<AkGameObjectID>& Listeners )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::SetListeners( EmitterID, Listeners.data(), ( AkUInt32 )Listeners.size() );
@@ -973,7 +973,7 @@ AKRESULT NexusSoundEngine::AddDefaultListener( AkGameObjectID ListenerID )
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	bool needsSpatialAudioListener = false;
 	{
-		std::lock_guard<std::mutex> lock( m_WwiseListenerMutex );
+		lock_guard<mutex> lock( m_WwiseListenerMutex );
 		if( !m_DefaultListeners.insert( ListenerID ).second )
 		{
 			return AK_Success; // already a default listener
@@ -995,7 +995,7 @@ AKRESULT NexusSoundEngine::RemoveDefaultListener( AkGameObjectID ListenerID )
 	AkGameObjectID replacementListener = AK_INVALID_GAME_OBJECT;
 	bool wasSpatialAudioListener = false;
 	{
-		std::lock_guard<std::mutex> lock( m_WwiseListenerMutex );
+		lock_guard<mutex> lock( m_WwiseListenerMutex );
 		m_DefaultListeners.erase( ListenerID );
 		wasSpatialAudioListener = ( m_SpatialAudioListener == ListenerID );
 		if( wasSpatialAudioListener && !m_DefaultListeners.empty() )
@@ -1008,7 +1008,7 @@ AKRESULT NexusSoundEngine::RemoveDefaultListener( AkGameObjectID ListenerID )
 	{
 		AK::SpatialAudio::UnregisterListener( ListenerID );
 		{
-			std::lock_guard<std::mutex> lock( m_WwiseListenerMutex );
+			lock_guard<mutex> lock( m_WwiseListenerMutex );
 			m_SpatialAudioListener = AK_INVALID_GAME_OBJECT;
 		}
 		if( replacementListener != AK_INVALID_GAME_OBJECT )
@@ -1024,7 +1024,7 @@ bool NexusSoundEngine::SetSpatialAudioListener( AkGameObjectID ListenerID )
 	NXS_WWISE_REQUIRE_INIT( false );
 	AkGameObjectID previousListener = AK_INVALID_GAME_OBJECT;
 	{
-		std::lock_guard<std::mutex> lock( m_WwiseListenerMutex );
+		lock_guard<mutex> lock( m_WwiseListenerMutex );
 		previousListener = m_SpatialAudioListener;
 	}
 	if( previousListener == ListenerID )
@@ -1037,19 +1037,19 @@ bool NexusSoundEngine::SetSpatialAudioListener( AkGameObjectID ListenerID )
 	}
 	if( AK::SpatialAudio::RegisterListener( ListenerID ) != AK_Success )
 	{
-		std::lock_guard<std::mutex> lock( m_WwiseListenerMutex );
+		lock_guard<mutex> lock( m_WwiseListenerMutex );
 		m_SpatialAudioListener = AK_INVALID_GAME_OBJECT;
 		return false;
 	}
-	std::lock_guard<std::mutex> lock( m_WwiseListenerMutex );
+	lock_guard<mutex> lock( m_WwiseListenerMutex );
 	m_SpatialAudioListener = ListenerID;
 	return true;
 }
 
-AKRESULT NexusSoundEngine::SetAuxSends( AkGameObjectID GameObjectID, const std::vector<AkAuxSendValue>& AuxSendValues )
+AKRESULT NexusSoundEngine::SetAuxSends( AkGameObjectID GameObjectID, const vector<AkAuxSendValue>& AuxSendValues )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
-	std::vector<AkAuxSendValue> values = AuxSendValues; // the SDK takes a non-const array
+	vector<AkAuxSendValue> values = AuxSendValues; // the SDK takes a non-const array
 	return AK::SoundEngine::SetGameObjectAuxSendValues( GameObjectID, values.empty() ? nullptr : values.data(), ( AkUInt32 )values.size() );
 }
 
@@ -1115,13 +1115,13 @@ AKRESULT NexusSoundEngine::RemoveGeometryInstance( AkGeometryInstanceID Geometry
 	return AK::SpatialAudio::RemoveGeometryInstance( GeometryInstanceID );
 }
 
-AKRESULT NexusSoundEngine::AddRoom( AkRoomID RoomID, const AkRoomParams& RoomParams, const std::string& RoomName )
+AKRESULT NexusSoundEngine::AddRoom( AkRoomID RoomID, const AkRoomParams& RoomParams, const string& RoomName )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SpatialAudio::SetRoom( RoomID, RoomParams, NullIfEmpty( RoomName ) );
 }
 
-AKRESULT NexusSoundEngine::UpdateRoom( AkRoomID RoomID, const AkRoomParams& RoomParams, const std::string& RoomName )
+AKRESULT NexusSoundEngine::UpdateRoom( AkRoomID RoomID, const AkRoomParams& RoomParams, const string& RoomName )
 {
 	// SetRoom both creates and updates a room
 	return AddRoom( RoomID, RoomParams, RoomName );
@@ -1139,7 +1139,7 @@ AKRESULT NexusSoundEngine::SetInSpatialAudioRoom( AkGameObjectID GameObjectID, A
 	return AK::SpatialAudio::SetGameObjectInRoom( GameObjectID, RoomID );
 }
 
-AKRESULT NexusSoundEngine::SetSpatialAudioPortal( AkPortalID PortalID, const AkPortalParams& PortalParams, const std::string& PortalName )
+AKRESULT NexusSoundEngine::SetSpatialAudioPortal( AkPortalID PortalID, const AkPortalParams& PortalParams, const string& PortalName )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SpatialAudio::SetPortal( PortalID, PortalParams, NullIfEmpty( PortalName ) );
@@ -1169,7 +1169,7 @@ AKRESULT NexusSoundEngine::SetPortalToPortalObstruction( AkPortalID PortalID0, A
 	return AK::SpatialAudio::SetPortalToPortalObstruction( PortalID0, PortalID1, Obstruction );
 }
 
-AKRESULT NexusSoundEngine::SetImageSource( AkImageSourceID ImageSourceID, const AkImageSourceSettings& ImageSourceInfo, const std::string& Name,
+AKRESULT NexusSoundEngine::SetImageSource( AkImageSourceID ImageSourceID, const AkImageSourceSettings& ImageSourceInfo, const string& Name,
 										   AkUniqueID AuxBusID, AkGameObjectID GameObjectID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
@@ -1208,7 +1208,7 @@ AKRESULT NexusSoundEngine::SetReflectionsOrder( AkUInt32 Order, bool bRefreshPat
 #pragma endregion
 
 #pragma region WWISE_OUTPUT
-AKRESULT NexusSoundEngine::SetBusConfig( const std::string& BusName, AkChannelConfig Config )
+AKRESULT NexusSoundEngine::SetBusConfig( const string& BusName, AkChannelConfig Config )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::SetBusConfig( BusName.c_str(), Config );
@@ -1220,7 +1220,7 @@ AKRESULT NexusSoundEngine::SetPanningRule( AkPanningRule PanningRule, AkOutputDe
 	return AK::SoundEngine::SetPanningRule( PanningRule, OutputID );
 }
 
-AkOutputDeviceID NexusSoundEngine::GetOutputID( const std::string& ShareSet, AkUInt32 DeviceID )
+AkOutputDeviceID NexusSoundEngine::GetOutputID( const string& ShareSet, AkUInt32 DeviceID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_INVALID_OUTPUT_DEVICE_ID );
 	return AK::SoundEngine::GetOutputID( ShareSet.c_str(), DeviceID );
@@ -1233,7 +1233,7 @@ AKRESULT NexusSoundEngine::ReplaceMainOutput( const AkOutputSettings& MainOutput
 	return AK::SoundEngine::ReplaceOutput( MainOutputSettings, 0 );
 }
 
-AKRESULT NexusSoundEngine::GetSpeakerAngles( std::vector<AkReal32>& OutSpeakerAngles, AkReal32& OutHeightAngle, AkOutputDeviceID OutputID )
+AKRESULT NexusSoundEngine::GetSpeakerAngles( vector<AkReal32>& OutSpeakerAngles, AkReal32& OutHeightAngle, AkOutputDeviceID OutputID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	AkUInt32 numAngles = 0;
@@ -1246,7 +1246,7 @@ AKRESULT NexusSoundEngine::GetSpeakerAngles( std::vector<AkReal32>& OutSpeakerAn
 	return AK::SoundEngine::GetSpeakerAngles( OutSpeakerAngles.data(), numAngles, OutHeightAngle, OutputID );
 }
 
-AKRESULT NexusSoundEngine::SetSpeakerAngles( const std::vector<AkReal32>& SpeakerAngles, AkReal32 HeightAngle, AkOutputDeviceID OutputID )
+AKRESULT NexusSoundEngine::SetSpeakerAngles( const vector<AkReal32>& SpeakerAngles, AkReal32 HeightAngle, AkOutputDeviceID OutputID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::SetSpeakerAngles( SpeakerAngles.data(), ( AkUInt32 )SpeakerAngles.size(), HeightAngle, OutputID );
@@ -1258,7 +1258,7 @@ AKRESULT NexusSoundEngine::SetOutputDeviceEffect( AkOutputDeviceID DeviceID, AkU
 	return AK::SoundEngine::SetOutputDeviceEffect( DeviceID, FXIndex, FXShareSetID );
 }
 
-AKRESULT NexusSoundEngine::SetBusEffect( const std::string& BusName, AkUInt32 FXIndex, AkUniqueID FXShareSetID )
+AKRESULT NexusSoundEngine::SetBusEffect( const string& BusName, AkUInt32 FXIndex, AkUniqueID FXShareSetID )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	return AK::SoundEngine::SetBusEffect( BusName.c_str(), FXIndex, FXShareSetID );
@@ -1335,14 +1335,14 @@ AKRESULT NexusSoundEngine::UnregisterCaptureCallback( AkCaptureCallbackFunc Call
 #pragma endregion
 
 #pragma region WWISE_CAPTURE_AND_COMMS
-bool NexusSoundEngine::StartOutputCapture( const std::string& Filename )
+bool NexusSoundEngine::StartOutputCapture( const string& Filename )
 {
 	NXS_WWISE_REQUIRE_INIT( false );
 	const AkOSString osFilename = ToOSString( Filename );
 	return AK::SoundEngine::StartOutputCapture( osFilename.c_str() ) == AK_Success;
 }
 
-bool NexusSoundEngine::AddOutputCaptureMarker( const std::string& MarkerText )
+bool NexusSoundEngine::AddOutputCaptureMarker( const string& MarkerText )
 {
 	NXS_WWISE_REQUIRE_INIT( false );
 	return AK::SoundEngine::AddOutputCaptureMarker( MarkerText.c_str() ) == AK_Success;
@@ -1354,7 +1354,7 @@ bool NexusSoundEngine::StopOutputCapture()
 	return AK::SoundEngine::StopOutputCapture() == AK_Success;
 }
 
-bool NexusSoundEngine::StartProfilerCapture( const std::string& Filename )
+bool NexusSoundEngine::StartProfilerCapture( const string& Filename )
 {
 	NXS_WWISE_REQUIRE_INIT( false );
 	const AkOSString osFilename = ToOSString( Filename );
@@ -1367,7 +1367,7 @@ bool NexusSoundEngine::StopProfilerCapture()
 	return AK::SoundEngine::StopProfilerCapture() == AK_Success;
 }
 
-AKRESULT NexusSoundEngine::RegisterPluginDLL( const std::string& DllName, const std::string& DllPath )
+AKRESULT NexusSoundEngine::RegisterPluginDLL( const string& DllName, const string& DllPath )
 {
 	NXS_WWISE_REQUIRE_INIT( AK_NotInitialized );
 	const AkOSString osName = ToOSString( DllName );
@@ -1375,7 +1375,7 @@ AKRESULT NexusSoundEngine::RegisterPluginDLL( const std::string& DllName, const 
 	return AK::SoundEngine::RegisterPluginDLL( osName.c_str(), DllPath.empty() ? nullptr : osPath.c_str() );
 }
 
-bool NexusSoundEngine::SendSoundEngineMessage( const std::string& Message, AK::Monitor::ErrorLevel Level )
+bool NexusSoundEngine::SendSoundEngineMessage( const string& Message, AK::Monitor::ErrorLevel Level )
 {
 	NXS_WWISE_REQUIRE_INIT( false );
 	return AK::Monitor::PostString( Message.c_str(), Level ) == AK_Success;

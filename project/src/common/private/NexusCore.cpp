@@ -8,13 +8,13 @@
 NexusCore NexusCore::globalCore;
 
 // Initialize the core
-bool NexusCore::InitializeCore( std::string CoreScriptPath )
+bool NexusCore::InitializeCore( string CoreScriptPath )
 {
-	if( !std::filesystem::exists( CoreScriptPath ) )
+	if( !filesystem::exists( CoreScriptPath ) )
 	{
 		WARNING_LOG( "No user core script provided. Loading default" );
 
-		if( !std::filesystem::exists( DEFAULT_SCRIPT_PATH ) )
+		if( !filesystem::exists( DEFAULT_SCRIPT_PATH ) )
 		{
 			ERROR_LOG( "No default script available. Cannot initialize" );
 			return false;
@@ -41,7 +41,7 @@ bool NexusCore::InitializeCore( std::string CoreScriptPath )
 			}
 		}
 	}
-	catch( std::exception& e )
+	catch( exception& e )
 	{
 		nexus_util::PrintLog( stderr, "Failed to attach Python stdout/stderr to the console: %s\n", e.what() );
 	}
@@ -73,7 +73,7 @@ bool NexusCore::InitializeScriptModule()
 		util = python::module_::import( "importlib.util" );
 		sys = python::module_::import( "sys" );
 	}
-	catch( std::exception& exception )
+	catch( exception& exception )
 	{
 		ERROR_LOG( "Failed to load import python modules. Cannot Initialize Script module for Core" );
 		return false;
@@ -84,8 +84,8 @@ bool NexusCore::InitializeScriptModule()
 		ERROR_LOG( "Failed to load import python modules. Cannot Initialize Script module for Core" );
 		return false;
 	}
-	std::string moduleName = nexus_util::GetFileNameWithoutExtension( m_CoreScriptPath );
-	std::string adjusted = nexus_util::to_lower( moduleName );
+	string moduleName = nexus_util::GetFileNameWithoutExtension( m_CoreScriptPath );
+	string adjusted = nexus_util::to_lower( moduleName );
 	const char* adjustedModuleName = adjusted.c_str();
 
 	try
@@ -96,7 +96,7 @@ bool NexusCore::InitializeScriptModule()
 		m_SelfPythonModule = util.attr( "module_from_spec" )( spec );
 		loader.attr( "exec_module" )( m_SelfPythonModule );
 	}
-	catch( std::exception& exception )
+	catch( exception& exception )
 	{
 		ERROR_LOG( exception.what() );
 		return false;
@@ -135,7 +135,7 @@ bool NexusCore::CompileCoreScript()
 		util = python::module_::import( "importlib.util" );
 		sys = python::module_::import( "sys" );
 	}
-	catch( std::exception& exception )
+	catch( exception& exception )
 	{
 		ERROR_LOG( "Failed to load import python modules. Cannot Initialize Script module for Core" );
 		return false;
@@ -146,8 +146,8 @@ bool NexusCore::CompileCoreScript()
 		ERROR_LOG( "Failed to load import python modules. Cannot Initialize Script module for Core" );
 		return false;
 	}
-	std::string moduleName = nexus_util::GetFileNameWithoutExtension( m_CoreScriptPath );
-	std::string adjusted = nexus_util::to_lower( moduleName );
+	string moduleName = nexus_util::GetFileNameWithoutExtension( m_CoreScriptPath );
+	string adjusted = nexus_util::to_lower( moduleName );
 	const char* adjustedModuleName = adjusted.c_str();
 
 	try
@@ -158,7 +158,7 @@ bool NexusCore::CompileCoreScript()
 		m_SelfPythonModule = util.attr( "module_from_spec" )( spec );
 		loader.attr( "exec_module" )( m_SelfPythonModule );
 	}
-	catch( std::exception& exception )
+	catch( exception& exception )
 	{
 		ERROR_LOG( exception.what() );
 		return false;
@@ -233,8 +233,8 @@ void NexusCore_AttachConsoleOutput()
 	setvbuf( stderr, nullptr, _IONBF, 0 );
 
 	// Reset iostreams in case they were used before the console existed
-	std::cout.clear();
-	std::cerr.clear();
+	cout.clear();
+	cerr.clear();
 }
 APPLICATION_API_END
 SCRIPTING_API_START( nexuscore, "Embedded Python module for the Nexus Core" )

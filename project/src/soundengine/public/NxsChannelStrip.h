@@ -52,8 +52,8 @@ struct AudioSampleBufferHeader
 	uint32_t channelIndex;			// The channel of the audio device using this buffer
 	uint32_t _pad[ 11 ];			// Pad the above to 64 bytes
 
-	alignas( 64 ) std::atomic<uint64_t> writePointer; // Advanced by producer application
-	alignas( 64 ) std::atomic<uint64_t> readPointer; // Advanced by the consumer
+	alignas( 64 ) atomic<uint64_t> writePointer; // Advanced by producer application
+	alignas( 64 ) atomic<uint64_t> readPointer; // Advanced by the consumer
 
 	AudioSampleBufferHeader() : magic( SAMPLE_RING_BUFFER_MAGIC ), version( SAMPLE_RING_BUFFER_VERSION ) {}
 };
@@ -64,7 +64,7 @@ static_assert( offsetof( AudioSampleBufferHeader, readPointer ) == 128, "readPoi
 struct AudioMemoryPage
 {
 	AudioSampleBufferHeader* header = nullptr;
-	std::string mappingName = SAMPLE_RING_BUFFER_MAPPING_BASE;
+	string mappingName = SAMPLE_RING_BUFFER_MAPPING_BASE;
 #if NEXUS_PLATFORM_WINDOWS
 	NexusMemoryHandle memoryFile = nullptr;
 #else
@@ -83,9 +83,9 @@ inline float* GetSampleBuffer( AudioSampleBufferHeader* header ) { return reinte
 class NxsChannelStrip : public Vst::IComponentHandler
 {
 public:
-	std::string Name = "Track";
+	string Name = "Track";
 	int Number = -1;
-	std::vector<int> asioChannels;
+	vector<int> asioChannels;
 	int BufferSize = 0;
 	int64 Color;
 
@@ -133,7 +133,7 @@ private:
 	VST3::Hosting::Module::Ptr channelStripModule;
 	VST3::Hosting::Module::Ptr dynamicsModule;
 	VST3::Hosting::Module::Ptr meterModule;
-	std::vector<Vst::ProcessData> ChannelProcessData;
+	vector<Vst::ProcessData> ChannelProcessData;
 	Vst::SampleRate ChannelSampleRate;
 	int ChannelBlockSize;
 

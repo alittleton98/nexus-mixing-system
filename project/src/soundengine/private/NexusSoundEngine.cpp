@@ -39,10 +39,10 @@ bool NexusSoundEngine::InitializeSoundEngine()
 		return false;
 	}
 	python::module_ userScriptModule = core->m_SelfPythonModule;
-	m_LastFrameStartTime = std::chrono::time_point_cast< std::chrono::milliseconds >( std::chrono::steady_clock::now() );
+	m_LastFrameStartTime = chrono::time_point_cast< chrono::milliseconds >( chrono::steady_clock::now() );
 
 	SCRIPT_EVENT( "OnInitializeSoundEngine", userScriptModule );
-	//SCRIPT_EVENT_RET_VALUE( std::string, "set_channel_strip_plugin", userScriptModule );
+	//SCRIPT_EVENT_RET_VALUE( string, "set_channel_strip_plugin", userScriptModule );
 	PEEK_PYTHON_LOG;
 
 #if ASIO_DEVICE_ENABLED
@@ -487,7 +487,7 @@ bool NexusSoundEngine::LoadSignalChainPlugins()
 	{
 	}
 
-	std::string error;
+	string error;
 	if( ChannelStripVSTPath.length() > 0 )
 	{
 		vstModule_ChannelStrip = VST3::Hosting::Module::create( ChannelStripVSTPath, error );
@@ -569,7 +569,7 @@ bool NEXUSSOUNDENGINE_API NexusSoundEngine_InitializeSoundEngine()
 	}
 	DISPLAY_LOG( "Initializing Sound Engine" );
 	bool success = soundEngine->InitializeSoundEngine();
-	std::this_thread::sleep_for( std::chrono::milliseconds( 3000 ) );
+	this_thread::sleep_for( chrono::milliseconds( 3000 ) );
 	return success;
 }
 bool NEXUSSOUNDENGINE_API NexusSoundEngine_FinalizeSoundEngine()
@@ -583,7 +583,7 @@ bool NEXUSSOUNDENGINE_API NexusSoundEngine_FinalizeSoundEngine()
 	bool success = true; //soundEngine->ShutdownSoundEngine();
 	return success;
 }
-void NEXUSSOUNDENGINE_API NexusSoundEngine_SetChannelStripPlugin( std::string PluginPath )
+void NEXUSSOUNDENGINE_API NexusSoundEngine_SetChannelStripPlugin( string PluginPath )
 {
 	NexusSoundEngine* soundEngine = NexusSoundEngine::Get();
 	if( !soundEngine )
@@ -592,7 +592,7 @@ void NEXUSSOUNDENGINE_API NexusSoundEngine_SetChannelStripPlugin( std::string Pl
 	}
 	soundEngine->ChannelStripVSTPath = PluginPath;
 }
-void NEXUSSOUNDENGINE_API NexusSoundEngine_SetMasteringPlugin( std::string PluginPath )
+void NEXUSSOUNDENGINE_API NexusSoundEngine_SetMasteringPlugin( string PluginPath )
 {
 	NexusSoundEngine* soundEngine = NexusSoundEngine::Get();
 	if( !soundEngine )
@@ -601,7 +601,7 @@ void NEXUSSOUNDENGINE_API NexusSoundEngine_SetMasteringPlugin( std::string Plugi
 	}
 	soundEngine->MasteringVSTPath = PluginPath;
 }
-void NEXUSSOUNDENGINE_API NexusSoundEngine_SetMeterPlugin( std::string PluginPath )
+void NEXUSSOUNDENGINE_API NexusSoundEngine_SetMeterPlugin( string PluginPath )
 {
 	NexusSoundEngine* soundEngine = NexusSoundEngine::Get();
 	if( !soundEngine )

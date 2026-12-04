@@ -15,11 +15,23 @@
 #include <unordered_map>
 #include <format>
 #include <typeinfo>
+#include <memory>
+#include <cstdlib>
+#include <exception>
+#include <utility>
+#include <array>
+#include <optional>
+#include <map>
+#include <set>
+#include <unordered_set>
+#include <regex>
+#include <functional>
+#include <atomic>
+#include <mutex>
+#include <filesystem>
 
 #if defined(__GNUG__)
 #include <cxxabi.h>
-#include <cstdlib>
-#include <memory>
 #endif
 
 // ---------------------------------------------------------------------------------------------
@@ -53,48 +65,102 @@
 #define NEXUS_WITH_WIN32_SHARED_MEMORY NEXUS_PLATFORM_WINDOWS
 #endif
 
-#define PRINT_DELAY std::this_thread::sleep_for( std::chrono::milliseconds( 3000 ) );
+#define PRINT_DELAY this_thread::sleep_for( chrono::milliseconds( 3000 ) );
+
+// Namespace aliases
+namespace chrono = std::chrono;
+namespace this_thread = std::this_thread;
+namespace filesystem = std::filesystem;
+
+// Using declarations for the std names used throughout the project
+using std::unique_ptr;
+using std::shared_ptr;
+using std::vector;
+using std::string;
+using std::wstring;
+using std::basic_string;
+using std::array;
+using std::optional;
+using std::nullopt;
+using std::map;
+using std::set;
+using std::unordered_map;
+using std::unordered_set;
+using std::pair;
+using std::function;
+using std::atomic;
+using std::mutex;
+using std::lock_guard;
+using std::thread;
+using std::regex;
+using std::smatch;
+using std::regex_match;
+using std::ifstream;
+using std::ofstream;
+using std::ios;
+using std::cout;
+using std::cerr;
+using std::cin;
+using std::endl;
+using std::getline;
+using std::exception;
+using std::move;
+using std::find;
+using std::all_of;
+using std::transform;
+using std::to_string;
+using std::format;
+using std::size_t;
+using std::time_t;
+using std::tm;
+using std::snprintf;
+using std::vsnprintf;
+using std::fputs;
+using std::strncpy;
+using std::tolower;
+using std::toupper;
+using std::free;
 
 
 namespace nexus_util
 {
 	// Local wall clock time formatted for log lines, e.g. "[14:03:27.512] "
-	inline std::string LogTimestamp()
+	inline string LogTimestamp()
 	{
-		const auto now = std::chrono::system_clock::now();
-		const std::time_t time = std::chrono::system_clock::to_time_t( now );
-		const long long milliseconds = std::chrono::duration_cast< std::chrono::milliseconds >( now.time_since_epoch() ).count() % 1000;
-		std::tm localTime{};
+		const auto now = chrono::system_clock::now();
+		const time_t time = chrono::system_clock::to_time_t( now );
+		const long long milliseconds = chrono::duration_cast< chrono::milliseconds >( now.time_since_epoch() ).count() % 1000;
+		tm localTime{};
 #if NEXUS_PLATFORM_WINDOWS
 		localtime_s( &localTime, &time );
 #else
 		localtime_r( &time, &localTime );
 #endif
 		char buffer[ 32 ];
-		std::snprintf( buffer, sizeof( buffer ), "[%02d:%02d:%02d.%03lld] ", localTime.tm_hour, localTime.tm_min, localTime.tm_sec, milliseconds );
+		snprintf( buffer, sizeof( buffer ), "[%02d:%02d:%02d.%03lld] ", localTime.tm_hour, localTime.tm_min, localTime.tm_sec, milliseconds );
 		return buffer;
 	}
 
 	// printf-style log output prefixed with the current timestamp
 	inline void PrintLog( FILE* stream, const char* format, ... )
 	{
-		std::string line = LogTimestamp();
+		string line = LogTimestamp();
 		va_list args;
 		va_start( args, format );
 		va_list argsCopy;
 		va_copy( argsCopy, args );
-		const int length = std::vsnprintf( nullptr, 0, format, argsCopy );
+		const int length = vsnprintf( nullptr, 0, format, argsCopy );
 		va_end( argsCopy );
 		if( length > 0 )
 		{
-			const std::size_t prefixLength = line.size();
+			const size_t prefixLength = line.size();
 			line.resize( prefixLength + length + 1 );
-			std::vsnprintf( line.data() + prefixLength, length + 1, format, args );
+			vsnprintf( line.data() + prefixLength, length + 1, format, args );
 			line.resize( prefixLength + length );
 		}
 		va_end( args );
 		// Single write so concurrent log lines don't interleave
-		std::fputs( line.c_str(), stream );
+		fputs( line.c_str(), stream );
 	}
 }
 
@@ -111,17 +177,17 @@ namespace nexus_util
 
 namespace nexus_util
 {
-	inline std::string to_lower( std::string s ) { std::transform( s.begin(), s.end(), s.begin(), [] ( unsigned char c ) { return std::tolower( c ); } ); return s; }
+	inline string to_lower( string s ) { transform( s.begin(), s.end(), s.begin(), [] ( unsigned char c ) { return tolower( c ); } ); return s; }
 
-	inline std::string to_upper( std::string s ) { std::transform( s.begin(), s.end(), s.begin(), [] ( unsigned char c ) { return std::toupper( c ); } ); return s; }
+	inline string to_upper( string s ) { transform( s.begin(), s.end(), s.begin(), [] ( unsigned char c ) { return toupper( c ); } ); return s; }
 
 	// MSVC's typeid().name() is prefixed with "class " / "struct "; drop it so only the type name remains.
 	// GCC/Clang return the Itanium mangled name (e.g. "16NexusSoundEngine"), so demangle it first.
-	inline std::string StripTypeKeyword( std::string typeName )
+	inline string StripTypeKeyword( string typeName )
 	{
 #if defined(__GNUG__)
 		int status = 0;
-		std::unique_ptr<char, void( * )( void* )> demangled( abi::__cxa_demangle( typeName.c_str(), nullptr, nullptr, &status ), std::free );
+		unique_ptr<char, void( * )( void* )> demangled( abi::__cxa_demangle( typeName.c_str(), nullptr, nullptr, &status ), free );
 		if( status == 0 && demangled )
 		{
 			typeName = demangled.get();
@@ -138,14 +204,14 @@ namespace nexus_util
 	}
 
 	// Returns the file name of a path without its directory or extension, e.g. "C:\dir\script.nxs" -> "script"
-	inline std::string GetFileNameWithoutExtension( const std::string& path )
+	inline string GetFileNameWithoutExtension( const string& path )
 	{
-		std::size_t nameStart = path.find_last_of( "/\\" );
-		std::string fileName = ( nameStart == std::string::npos ) ? path : path.substr( nameStart + 1 );
+		size_t nameStart = path.find_last_of( "/\\" );
+		string fileName = ( nameStart == string::npos ) ? path : path.substr( nameStart + 1 );
 
 		// A leading '.' (e.g. ".config") is part of the name, not an extension
-		std::size_t extensionStart = fileName.find_last_of( '.' );
-		if( extensionStart != std::string::npos && extensionStart > 0 )
+		size_t extensionStart = fileName.find_last_of( '.' );
+		if( extensionStart != string::npos && extensionStart > 0 )
 		{
 			fileName.erase( extensionStart );
 		}
