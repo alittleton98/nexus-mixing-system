@@ -147,7 +147,7 @@ public partial class App : Application
         await Task.Delay(LoadingScreenDelayBetweenLoads);
 
         // Ready main window
-        var main = new MainWindow();
+        var main = new EngineDashboardWindow();
         MainWindow = main;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         

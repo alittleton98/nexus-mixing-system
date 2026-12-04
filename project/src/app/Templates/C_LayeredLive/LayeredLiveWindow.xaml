@@ -1,0 +1,222 @@
+<Window x:Class="NexusMixingSystem.Templates.LayeredLiveWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:tpl="clr-namespace:NexusMixingSystem.Templates"
+        Title="Template C - Layered Live Surface" Height="900" Width="1440"
+        Background="#FF1E1E1E" Foreground="#FFDCDCDC">
+    <!--
+        TEMPLATE C: LAYERED LIVE SURFACE
+        Reference: Waves eMotion LV1 (mixer layers + layer modes), Mixing Station / X32-Edit remote apps
+        (meter bridge, custom layers, scene list), touch-first live consoles.
+          - A fixed-width bank of 8-16 faders that fills the screen; layer buttons on the right swap the bank.
+          - A "mode" bar swaps what the top half of every strip shows (inserts / sends / EQ+dyn / routing)
+            while the fader zone stays put, so muscle memory is never lost.
+          - Meter bridge across the top shows every channel at once; scene recall is always one tap away.
+        Best for: live/show operation, touchscreens, and remote clients on the network.
+    -->
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/NexusMixingSystem;component/Templates/Shared/TemplateTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Upper-half templates, one per layer mode. Code-behind swaps ItemTemplate. -->
+            <DataTemplate x:Key="Mode.Strip" DataType="{x:Type tpl:ChannelStripVM}">
+                <Border Style="{StaticResource Tpl.Panel}" Padding="3">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top">
+                            <Border Background="{Binding Color}" Height="4"/>
+                            <TextBlock Text="{Binding AsioChannels}" FontFamily="Consolas" FontSize="10"/>
+                            <tpl:LabeledSlider Label="Gain" Minimum="-20" Maximum="40" Value="{Binding Gain}" Format="{}{0:0}"/>
+                            <UniformGrid Columns="2">
+                                <ToggleButton Content="Ø" IsChecked="{Binding Phase}"/>
+                                <ToggleButton Content="HPF" IsChecked="{Binding HpfOn}"/>
+                            </UniformGrid>
+                        </StackPanel>
+                        <tpl:FaderBlock/>
+                    </DockPanel>
+                </Border>
+            </DataTemplate>
+
+            <DataTemplate x:Key="Mode.Inserts" DataType="{x:Type tpl:ChannelStripVM}">
+                <Border Style="{StaticResource Tpl.Panel}" Padding="3">
+                    <DockPanel>
+                        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Inserts}" Margin="0,0,0,4">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <ToggleButton IsChecked="{Binding Enabled}" Tag="#FF29CC29" Padding="2,4" ToolTip="{Binding Plugin}">
+                                        <TextBlock Text="{Binding Slot}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                    </ToggleButton>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <tpl:FaderBlock/>
+                    </DockPanel>
+                </Border>
+            </DataTemplate>
+
+            <DataTemplate x:Key="Mode.Sends" DataType="{x:Type tpl:ChannelStripVM}">
+                <Border Style="{StaticResource Tpl.Panel}" Padding="3">
+                    <DockPanel>
+                        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Sends}" Margin="0,0,0,4">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,1">
+                                        <TextBlock Text="{Binding Target}" FontSize="10"/>
+                                        <Slider Minimum="-60" Maximum="10" Value="{Binding Level}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <tpl:FaderBlock/>
+                    </DockPanel>
+                </Border>
+            </DataTemplate>
+
+            <DataTemplate x:Key="Mode.EqDyn" DataType="{x:Type tpl:ChannelStripVM}">
+                <Border Style="{StaticResource Tpl.Panel}" Padding="3">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                            <Border Height="40" Background="#FF111111"><TextBlock Text="EQ" Foreground="#FF8A8A8A" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                            <Border Height="40" Background="#FF111111" Margin="0,2,0,0"><TextBlock Text="DYN" Foreground="#FF8A8A8A" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                            <ProgressBar Height="5" Minimum="0" Maximum="1" Value="{Binding GainReduction, Mode=OneWay}" Foreground="#FFCC6D29" Background="#FF111111" BorderThickness="0" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <tpl:FaderBlock/>
+                    </DockPanel>
+                </Border>
+            </DataTemplate>
+
+            <DataTemplate x:Key="Mode.Routing" DataType="{x:Type tpl:ChannelStripVM}">
+                <Border Style="{StaticResource Tpl.Panel}" Padding="3">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                            <TextBlock Text="{Binding AsioChannels, StringFormat=in: {0}}" FontSize="10"/>
+                            <TextBlock Text="{Binding OutputTarget, StringFormat=out: {0}}" FontSize="10"/>
+                            <ItemsControl ItemsSource="{Binding Source={x:Static tpl:MockDesk.Instance}, Path=Groups}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate><CheckBox Content="{Binding Name}" FontSize="10"/></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <tpl:FaderBlock/>
+                    </DockPanel>
+                </Border>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="130"/>
+            <ColumnDefinition Width="110"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ===== TOP BAR: session / scenes / status ===== -->
+        <Border Grid.Row="0" Grid.ColumnSpan="3" Style="{StaticResource Tpl.Panel}">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SessionName}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock Text="SCENE" Style="{StaticResource Tpl.Header}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Button Content="◀" Click="ScenePrev_Click"/>
+                    <ComboBox Width="160" ItemsSource="{Binding Scenes}" SelectedItem="{Binding CurrentScene}"/>
+                    <Button Content="▶" Click="SceneNext_Click"/>
+                    <Button Content="Recall"/>
+                    <Button Content="Store"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- status lights -->
+                    <Ellipse Width="10" Height="10" Fill="{StaticResource Tpl.Warn}" Margin="10,0,4,0"/><TextBlock Text="ASIO" VerticalAlignment="Center"/>
+                    <Ellipse Width="10" Height="10" Fill="{StaticResource Tpl.Warn}" Margin="10,0,4,0"/><TextBlock Text="Wwise" VerticalAlignment="Center"/>
+                    <Ellipse Width="10" Height="10" Fill="{StaticResource Tpl.Ok}" Margin="10,0,4,0"/>
+                    <TextBlock VerticalAlignment="Center" Text="{Binding RemoteClients.Count, StringFormat=Server ({0} clients)}"/>
+                    <Ellipse Width="10" Height="10" Fill="{StaticResource Tpl.Ok}" Margin="10,0,4,0"/>
+                    <TextBlock VerticalAlignment="Center" Text="{Binding ControlSurfaceStatus, StringFormat=MIDI: {0}}"/>
+                    <ToggleButton Content="🔒 Lock" Margin="14,0,0,0" Tag="#FFCC2929" ToolTip="Lock surface (UI only)"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ===== METER BRIDGE ===== -->
+        <Border Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource Tpl.Panel}" Padding="4,2">
+            <ItemsControl ItemsSource="{Binding AllStrips}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type tpl:ChannelStripVM}">
+                        <StackPanel Margin="2,0" Width="40">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Height="46">
+                                <ProgressBar Style="{StaticResource Tpl.Meter}" Value="{Binding MeterL, Mode=OneWay}"/>
+                                <ProgressBar Style="{StaticResource Tpl.Meter}" Value="{Binding MeterR, Mode=OneWay}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Name}" FontSize="9" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+
+        <!-- ===== LAYER MODE BAR ===== -->
+        <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Margin="2">
+            <TextBlock Text="MODE" Style="{StaticResource Tpl.Header}" VerticalAlignment="Center" Margin="4,0,8,0"/>
+            <RadioButton Style="{StaticResource Tpl.TabButton}" GroupName="mode" Content="Strip" Tag="Mode.Strip" IsChecked="True" Checked="Mode_Checked"/>
+            <RadioButton Style="{StaticResource Tpl.TabButton}" GroupName="mode" Content="Inserts" Tag="Mode.Inserts" Checked="Mode_Checked"/>
+            <RadioButton Style="{StaticResource Tpl.TabButton}" GroupName="mode" Content="Sends" Tag="Mode.Sends" Checked="Mode_Checked"/>
+            <RadioButton Style="{StaticResource Tpl.TabButton}" GroupName="mode" Content="EQ / Dyn" Tag="Mode.EqDyn" Checked="Mode_Checked"/>
+            <RadioButton Style="{StaticResource Tpl.TabButton}" GroupName="mode" Content="Routing" Tag="Mode.Routing" Checked="Mode_Checked"/>
+            <TextBlock Margin="20,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Tpl.TextDim}"
+                       Text="{Binding CurrentLayer.Name, StringFormat=Layer: {0}}"/>
+        </StackPanel>
+
+        <!-- ===== FADER BANK (current layer) ===== -->
+        <ItemsControl x:Name="BankHost" Grid.Row="3" Grid.Column="0" ItemsSource="{Binding CurrentLayer.Strips}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+        </ItemsControl>
+
+        <!-- ===== LAYER BUTTONS ===== -->
+        <Border Grid.Row="2" Grid.RowSpan="2" Grid.Column="1" Style="{StaticResource Tpl.Panel}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="LAYERS" Style="{StaticResource Tpl.Header}"/>
+                <Button DockPanel.Dock="Bottom" Content="+ Custom layer" ToolTip="Stub"/>
+                <ListBox ItemsSource="{Binding Layers}" SelectedItem="{Binding CurrentLayer}" BorderThickness="0" Background="Transparent">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate><TextBlock Text="{Binding Name}" Padding="4,10" TextWrapping="Wrap"/></DataTemplate>
+                    </ListBox.ItemTemplate>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Background" Value="#FF333337"/>
+                            <Setter Property="Margin" Value="0,1"/>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- ===== MASTER SECTION ===== -->
+        <Border Grid.Row="2" Grid.RowSpan="2" Grid.Column="2" Style="{StaticResource Tpl.Panel}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="MASTER" Style="{StaticResource Tpl.Header}"/>
+                <ToggleButton DockPanel.Dock="Top" Content="Talkback" Tag="#FFCCC729" Padding="0,6"/>
+                <Button DockPanel.Dock="Top" Content="Stop All Sounds" ToolTip="NexusSoundEngine::StopAllSounds" Click="Stub_Click" Tag="soundengine StopAllSounds" Padding="0,6"/>
+                <Button DockPanel.Dock="Top" Content="Clear Solo" Click="ClearSolo_Click" Padding="0,6" Margin="1,1,1,8"/>
+                <tpl:FaderBlock DataContext="{Binding Master}"/>
+            </DockPanel>
+        </Border>
+
+        <!-- ===== CONSOLE (collapsible) ===== -->
+        <Expander Grid.Row="4" Grid.ColumnSpan="3" Header="Console" IsExpanded="False">
+            <tpl:ConsoleDock Height="160"/>
+        </Expander>
+    </Grid>
+</Window>

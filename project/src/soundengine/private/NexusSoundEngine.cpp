@@ -44,14 +44,10 @@ bool NexusSoundEngine::InitializeSoundEngine()
 	//SCRIPT_EVENT_RET_VALUE( std::string, "set_channel_strip_plugin", userScriptModule );
 	PEEK_PYTHON_LOG;
 
-	// The Wwise sound engine is part of the sound engine module and comes up before the hardware I/O
-	if( !InitializeInteractiveSoundEngine() )
-	{
-		WARNING_LOG( "Failed to initialize the Wwise sound engine" );
-		return false;
-	}
-
 	if( !InitializeASIODevice() )
+		return false;
+
+	if( !LoadSignalChainPlugins() )
 		return false;
 
 	return true;
@@ -179,11 +175,11 @@ bool NexusSoundEngine::InitializeASIODevice()
 
 #if DEBUG_CONFIG
 	nexus_util::PrintLog( stdout, "asioVersion:   %d\n"
-			"driverVersion: %d\n"
-			"Name:          %s\n"
-			"ErrorMessage:  %s\n",
-			mDriverInfo.asioVersion, mDriverInfo.driverVersion,
-			mDriverInfo.name, mDriverInfo.errorMessage );
+						  "driverVersion: %d\n"
+						  "Name:          %s\n"
+						  "ErrorMessage:  %s\n",
+						  mDriverInfo.asioVersion, mDriverInfo.driverVersion,
+						  mDriverInfo.name, mDriverInfo.errorMessage );
 #endif
 
 	if( InitializeAsioStaticData() != 0 )
@@ -275,10 +271,11 @@ ASIOTime* NexusSoundEngineCallbacks::OnBufferSwitchTimeInfo( ASIOTime* Parameter
 	if( !soundEngine )
 		return Parameters;
 
-	/*if ( AK::SoundEngine::IsInitialized() )
-		AK::SoundEngine::RenderAudio();*/
+	if( AK::SoundEngine::IsInitialized() )
+		AK::SoundEngine::RenderAudio();
 
 	long channelCount = ASIO_DEVICE_DEFAULT_CHANNELS;
+	channelCount = soundEngine->mInputChannels;
 	for( int indexChannel = 0; indexChannel < channelCount; indexChannel++ )
 	{
 		// Retrieve buffers
@@ -364,10 +361,10 @@ long NexusSoundEngine::InitializeAsioStaticData( /*AudioDeviceDriverInfo* Driver
 		if( ASIOGetBufferSize( &mAsioBufferMinSize, &mAsioBufferMaxSize, &mAsioBufferPreferredSize, &mAsioBufferGranularity ) == ASE_OK )
 		{
 			nexus_util::PrintLog( stdout, "ASIOGetBufferSize (min: %d, max: %d, preferred: %d, mAsioBufferGranularity: %d);\n",
-					mAsioBufferMinSize, mAsioBufferMaxSize,
-					mAsioBufferPreferredSize, mAsioBufferGranularity );
+								  mAsioBufferMinSize, mAsioBufferMaxSize,
+								  mAsioBufferPreferredSize, mAsioBufferGranularity );
 
-				// get the currently selected sample rate
+							  // get the currently selected sample rate
 			if( ASIOGetSampleRate( &mSampleRate ) == ASE_OK )
 			{
 				nexus_util::PrintLog( stdout, "ASIOGetSampleRate (mSampleRate: %f);\n", mSampleRate );
@@ -488,9 +485,24 @@ bool NexusSoundEngine::LoadSignalChainPlugins()
 {
 	bSignalChainInitialized = false;
 
-	// Check for Wwise or the ASIO
+	// Check for ASIO
 	if( !bAsioDeviceInitialized )
 		return bSignalChainInitialized;
+
+	if( ChannelStripVSTPath.length() == 0 )
+	{
+
+	}
+	else if( MasteringVSTPath.length() == 0 )
+	{
+
+	}
+	else if( MeterVSTPath.length() == 0 )
+	{
+	}
+	else
+	{
+	}
 
 	std::string error;
 	if( ChannelStripVSTPath.length() > 0 )
@@ -545,7 +557,7 @@ bool NEXUSSOUNDENGINE_API NexusSoundEngine_InitializeSoundEngine()
 		return false;
 	}
 	DISPLAY_LOG( "Initializing Sound Engine" );
-	bool success = true; //soundEngine->InitializeSoundEngine();
+	bool success = soundEngine->InitializeSoundEngine();
 	std::this_thread::sleep_for( std::chrono::milliseconds( 3000 ) );
 	return success;
 }
@@ -591,7 +603,7 @@ APPLICATION_API_END
 SCRIPTING_API_START( nexussoundengine, "API for the SoundEngine module of the Nexus Mixing System" )
 pythonModule.def( "initialize_sound_engine", &NexusSoundEngineAPI::NexusSoundEngine_InitializeSoundEngine );
 pythonModule.def( "finalize_sound_engine", &NexusSoundEngineAPI::NexusSoundEngine_FinalizeSoundEngine );
-pythonModule.def( "set_channel_strip_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetChannelStripPlugin, python::arg("plugin-path") );
+pythonModule.def( "set_channel_strip_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetChannelStripPlugin, python::arg( "plugin-path" ) );
 pythonModule.def( "set_mastering_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetMasteringPlugin, python::arg( "plugin-path" ) );
 pythonModule.def( "set_meter_plugin", &NexusSoundEngineAPI::NexusSoundEngine_SetMeterPlugin, python::arg( "plugin-path" ) );
 

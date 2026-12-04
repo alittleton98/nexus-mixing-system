@@ -45,7 +45,7 @@ namespace NexusMixingSystem
             try
             {
                 SetStatus("");
-                NMS_NativeCode.NexusSoundEngine_InitializeSoundEngine();
+                //NMS_NativeCode.NexusSoundEngine_InitializeSoundEngine();
             }
             finally
             {

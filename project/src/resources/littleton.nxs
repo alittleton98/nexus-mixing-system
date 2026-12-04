@@ -1,0 +1,5 @@
+import nexussoundengine
+def OnSanityCheck():
+    return True
+
+

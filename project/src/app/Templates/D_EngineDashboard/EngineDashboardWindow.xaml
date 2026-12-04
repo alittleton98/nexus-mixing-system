@@ -1,0 +1,360 @@
+<Window x:Class="NexusMixingSystem.Templates.EngineDashboardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:tpl="clr-namespace:NexusMixingSystem.Templates"
+        Title="Nexus Mixing System" Height="860" Width="1300"
+        Background="#FF1E1E1E" Foreground="#FFDCDCDC">
+    <!--
+        TEMPLATE D: ENGINE / SYSTEM DASHBOARD
+        Reference: console "Setup / System" pages (Yamaha CL Setup, LV1 System Inventory & Patch),
+        Wwise Authoring's Profiler + Soundcaster, and the existing NexusCLI command set.
+          - Left navigation of subsystems, each a form over one native module
+            (NexusCore, NexusSoundEngine/ASIO, VST3 signal chain, Wwise, NexusServer, control surface).
+          - Routing matrix grid (ASIO inputs x desk channels) and the project file fields.
+          - Console with CLI input always docked at the bottom.
+        Best for: setup, bring-up and debugging. Pairs with A, B or C as the "operator" view.
+    -->
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/NexusMixingSystem;component/Templates/Shared/TemplateTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Card" TargetType="Border" BasedOn="{StaticResource Tpl.Panel}">
+                <Setter Property="Width" Value="300"/>
+                <Setter Property="Margin" Value="4"/>
+                <Setter Property="Padding" Value="10"/>
+            </Style>
+            <Style x:Key="Row" TargetType="DockPanel">
+                <Setter Property="Margin" Value="0,2"/>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="5"/>
+            <RowDefinition Height="180"/>
+        </Grid.RowDefinitions>
+
+        <TabControl Grid.Row="0" TabStripPlacement="Left" Padding="8">
+            <!-- ================= OVERVIEW ================= -->
+            <TabItem Header="Overview" Padding="14,8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <WrapPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="CORE (nms_common)" Style="{StaticResource Tpl.Header}"/>
+                                <TextBlock Text="{Binding CoreStatus}" FontSize="16"/>
+                                <TextBlock Text="{Binding ScriptPath}" TextWrapping="Wrap" Foreground="{StaticResource Tpl.TextDim}" Margin="0,4"/>
+                                <TextBlock Text="{Binding Version, StringFormat=Version {0}}"/>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <Button Content="Initialize" Click="Stub_Click" Tag="core InitializeCore"/>
+                                    <Button Content="Hot Reload" Click="Stub_Click" Tag="hot-reload"/>
+                                    <Button Content="Shutdown" Click="Stub_Click" Tag="core ShutdownCore"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="SOUND ENGINE (nms_soundengine)" Style="{StaticResource Tpl.Header}"/>
+                                <TextBlock Text="{Binding SoundEngineStatus}" FontSize="16"/>
+                                <TextBlock Text="{Binding AsioDevice, StringFormat=ASIO: {0}}" Margin="0,4,0,0"/>
+                                <TextBlock Text="{Binding Latency}"/>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <Button Content="Initialize" Click="InitSoundEngine_Click" ToolTip="NexusSoundEngine_InitializeSoundEngine (native)"/>
+                                    <Button Content="Shutdown" Click="Stub_Click" Tag="soundengine ShutdownSoundEngine"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="WWISE" Style="{StaticResource Tpl.Header}"/>
+                                <TextBlock Text="{Binding WwiseStatus}" FontSize="16"/>
+                                <TextBlock Text="{Binding SoundBanks.Count, StringFormat={}{0} banks loaded}" Margin="0,4,0,0"/>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <Button Content="Init" Click="Stub_Click" Tag="soundengine InitializeInteractiveSoundEngine"/>
+                                    <Button Content="Suspend" Click="Stub_Click" Tag="soundengine Suspend"/>
+                                    <Button Content="Resume" Click="Stub_Click" Tag="soundengine WakeupFromSuspend"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="SERVER (nms_network)" Style="{StaticResource Tpl.Header}"/>
+                                <TextBlock Text="{Binding ServerStatus}" FontSize="16"/>
+                                <TextBlock Text="{Binding RemoteClients.Count, StringFormat={}{0} remote clients}" Margin="0,4,0,0"/>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <Button Content="Start" Click="Stub_Click" Tag="server InitializeServer"/>
+                                    <Button Content="Stop" Click="Stub_Click" Tag="server ShutdownServer"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="CONTROL SURFACE (nms_controlsurface)" Style="{StaticResource Tpl.Header}"/>
+                                <TextBlock Text="{Binding ControlSurfaceStatus}" FontSize="16"/>
+                                <TextBlock Text="{Binding MidiMappings.Count, StringFormat={}{0} mappings}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="DESK" Style="{StaticResource Tpl.Header}"/>
+                                <TextBlock Text="{Binding Inputs.Count, StringFormat={}{0} input strips}" FontSize="16"/>
+                                <TextBlock Text="{Binding Busses.Count, StringFormat={}{0} busses + master}"/>
+                                <TextBlock Text="{Binding CurrentScene, StringFormat=Scene: {0}}"/>
+                            </StackPanel>
+                        </Border>
+                    </WrapPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ================= AUDIO DEVICE ================= -->
+            <TabItem Header="Audio Device (ASIO)" Padding="14,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="380"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="DRIVER" Style="{StaticResource Tpl.Header}"/>
+                        <ComboBox SelectedIndex="0">
+                            <ComboBoxItem Content="(select ASIO driver)"/>
+                            <ComboBoxItem Content="ASIO4ALL v2"/>
+                            <ComboBoxItem Content="Focusrite USB ASIO"/>
+                            <ComboBoxItem Content="Dante Virtual Soundcard"/>
+                        </ComboBox>
+                        <TextBlock Text="SAMPLE RATE" Style="{StaticResource Tpl.Header}" Margin="0,10,0,4"/>
+                        <ComboBox SelectedIndex="1">
+                            <ComboBoxItem Content="44100"/><ComboBoxItem Content="48000"/><ComboBoxItem Content="96000"/>
+                        </ComboBox>
+                        <TextBlock Text="BUFFER SIZE" Style="{StaticResource Tpl.Header}" Margin="0,10,0,4"/>
+                        <ComboBox SelectedIndex="2">
+                            <ComboBoxItem Content="64"/><ComboBoxItem Content="128"/><ComboBoxItem Content="256"/><ComboBoxItem Content="512"/><ComboBoxItem Content="1024"/>
+                        </ComboBox>
+                        <TextBlock Text="{Binding BufferRange, StringFormat=min / max: {0}}" Foreground="{StaticResource Tpl.TextDim}" Margin="0,4"/>
+                        <TextBlock Text="{Binding Latency}" Margin="0,4"/>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Content="Initialize ASIO Device" Click="Stub_Click" Tag="soundengine InitializeASIODevice"/>
+                            <Button Content="Create Buffers" Click="Stub_Click" Tag="soundengine CreateAsioBuffers"/>
+                            <Button Content="Control Panel…" ToolTip="ASIOControlPanel (stub)"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <DockPanel Grid.Column="1" Margin="16,0,0,0">
+                        <TextBlock DockPanel.Dock="Top" Text="DEVICE CHANNELS" Style="{StaticResource Tpl.Header}"/>
+                        <ListBox ItemsSource="{Binding AsioInputs}"/>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- ================= SIGNAL CHAIN ================= -->
+            <TabItem Header="Signal Chain (VST3)" Padding="14,8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="PLUGINS HOSTED PER STRIP" Style="{StaticResource Tpl.Header}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox DockPanel.Dock="Left" IsChecked="True" Width="160" Content="Channel strip"/>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Click="Browse_Click" Tag="ChannelStripPath"/>
+                            <TextBox x:Name="ChannelStripPath" Text="SSL Native Channel Strip 2.vst3"/>
+                        </DockPanel>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox DockPanel.Dock="Left" IsChecked="True" Width="160" Content="Bus compressor"/>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Click="Browse_Click" Tag="BusCompPath"/>
+                            <TextBox x:Name="BusCompPath" Text="SSL Native Bus Compressor 2.vst3"/>
+                        </DockPanel>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox DockPanel.Dock="Left" IsChecked="True" Width="160" Content="Meter"/>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Click="Browse_Click" Tag="MeterPath"/>
+                            <TextBox x:Name="MeterPath" Text="Meter.vst3"/>
+                        </DockPanel>
+                        <WrapPanel Margin="0,6,0,12">
+                            <Button Content="Load Signal Chain Plugins" Click="Stub_Click" Tag="soundengine LoadSignalChainPlugins"/>
+                            <Button Content="Setup Mastering Bus" Click="Stub_Click" Tag="soundengine SetupMasteringBus"/>
+                        </WrapPanel>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="DESK CHANNELS" Style="{StaticResource Tpl.Header}" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="+ Mono" Click="Stub_Click" Tag="soundengine AddChannelToDesk(ChannelCount=1)"/>
+                                <Button Content="+ Stereo" Click="Stub_Click" Tag="soundengine AddChannelToDesk(ChannelCount=2)"/>
+                                <Button Content="Remove selected" Click="Stub_Click" Tag="soundengine RemoveChannelFromDesk"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding AllStrips}" SelectedItem="{Binding SelectedChannel}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding Label}" IsReadOnly="True" Width="50"/>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="160"/>
+                            <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" IsReadOnly="True" Width="70"/>
+                            <DataGridTextColumn Header="Config" Binding="{Binding Config}" IsReadOnly="True" Width="80"/>
+                            <DataGridTextColumn Header="ASIO" Binding="{Binding AsioChannels}" IsReadOnly="True" Width="90"/>
+                            <DataGridTextColumn Header="Output" Binding="{Binding OutputTarget}" Width="100"/>
+                            <DataGridTextColumn Header="Color" Binding="{Binding Color}" IsReadOnly="True" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ================= WWISE ================= -->
+            <TabItem Header="Wwise" Padding="14,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,8">
+                        <TextBlock DockPanel.Dock="Left" Text="Project" VerticalAlignment="Center" Width="60"/>
+                        <Button DockPanel.Dock="Right" Content="Browse…"/>
+                        <TextBox Text="{Binding WwiseProject}"/>
+                    </DockPanel>
+                    <GroupBox Grid.Row="1" Grid.Column="0" Header="SoundBanks">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+                                <Button Content="Load…" Click="Stub_Click" Tag="soundengine LoadBank"/>
+                                <Button Content="Unload" Click="Stub_Click" Tag="soundengine UnloadBank"/>
+                                <Button Content="Clear All" Click="Stub_Click" Tag="soundengine ClearSoundBanksAndMedia"/>
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding SoundBanks}"/>
+                        </DockPanel>
+                    </GroupBox>
+                    <GroupBox Grid.Row="1" Grid.Column="1" Header="Events (Soundcaster)">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+                                <Button Content="Post" Click="Stub_Click" Tag="soundengine PostEvent"/>
+                                <Button Content="Stop" Click="Stub_Click" Tag="soundengine StopEventID"/>
+                                <Button Content="Stop All" Click="Stub_Click" Tag="soundengine StopAllSounds"/>
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding WwiseEvents}"/>
+                        </DockPanel>
+                    </GroupBox>
+                    <GroupBox Grid.Row="1" Grid.Column="2" Header="Game Syncs / Capture">
+                        <StackPanel>
+                            <TextBlock Text="RTPC" Style="{StaticResource Tpl.Header}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <Button DockPanel.Dock="Right" Content="Set" Click="Stub_Click" Tag="soundengine SetRTPCValue"/>
+                                <TextBox DockPanel.Dock="Right" Width="60" Text="0.0"/>
+                                <TextBox Text="RTPC_Name"/>
+                            </DockPanel>
+                            <TextBlock Text="STATE" Style="{StaticResource Tpl.Header}" Margin="0,8,0,4"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <Button DockPanel.Dock="Right" Content="Set" Click="Stub_Click" Tag="soundengine SetState"/>
+                                <TextBox DockPanel.Dock="Right" Width="90" Text="State"/>
+                                <TextBox Text="StateGroup"/>
+                            </DockPanel>
+                            <TextBlock Text="SWITCH" Style="{StaticResource Tpl.Header}" Margin="0,8,0,4"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <Button DockPanel.Dock="Right" Content="Set" Click="Stub_Click" Tag="soundengine SetSwitch"/>
+                                <TextBox DockPanel.Dock="Right" Width="90" Text="Switch"/>
+                                <TextBox Text="SwitchGroup"/>
+                            </DockPanel>
+                            <TextBlock Text="CAPTURE" Style="{StaticResource Tpl.Header}" Margin="0,8,0,4"/>
+                            <WrapPanel>
+                                <Button Content="Start Output Capture" Click="Stub_Click" Tag="soundengine StartOutputCapture"/>
+                                <Button Content="Stop" Click="Stub_Click" Tag="soundengine StopOutputCapture"/>
+                                <Button Content="Profiler Capture" Click="Stub_Click" Tag="soundengine StartProfilerCapture"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </GroupBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ================= NETWORK ================= -->
+            <TabItem Header="Network" Padding="14,8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="{Binding ServerStatus}" VerticalAlignment="Center" Margin="0,0,16,0" FontSize="14"/>
+                        <Button Content="Start Server" Click="Stub_Click" Tag="server InitializeServer"/>
+                        <Button Content="Stop Server" Click="Stub_Click" Tag="server ShutdownServer"/>
+                        <TextBlock Text="Master client" VerticalAlignment="Center" Margin="24,0,6,0"/>
+                        <TextBox Width="130" Text="192.168.1.20"/>
+                        <TextBox Width="60" Text="7401" Margin="4,0"/>
+                        <Button Content="Connect" Click="Stub_Click" Tag="server ConnectToMasterClient"/>
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="REMOTE CLIENTS" Style="{StaticResource Tpl.Header}"/>
+                    <DataGrid ItemsSource="{Binding RemoteClients}" IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="ID" Binding="{Binding ClientID}" Width="50"/>
+                            <DataGridTextColumn Header="Name" Binding="{Binding ClientName}" Width="160"/>
+                            <DataGridTextColumn Header="IP" Binding="{Binding ClientIP}" Width="140"/>
+                            <DataGridTextColumn Header="Port" Binding="{Binding ClientPort}" Width="70"/>
+                            <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="90"/>
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ================= CONTROL SURFACE ================= -->
+            <TabItem Header="Control Surface" Padding="14,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="260"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <DockPanel Grid.Column="0" Margin="0,0,8,0">
+                        <TextBlock DockPanel.Dock="Top" Text="MIDI DEVICES (RtMidi)" Style="{StaticResource Tpl.Header}"/>
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+                            <Button Content="Rescan"/>
+                            <Button Content="Load Profile…"/>
+                        </StackPanel>
+                        <ListBox ItemsSource="{Binding MidiDevices}"/>
+                    </DockPanel>
+                    <DockPanel Grid.Column="1">
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                            <TextBlock Text="MAPPINGS" Style="{StaticResource Tpl.Header}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            <ToggleButton Content="MIDI Learn" Tag="#FFCC6D29"/>
+                            <Button Content="Save Profile"/>
+                        </StackPanel>
+                        <DataGrid ItemsSource="{Binding MidiMappings}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Device" Binding="{Binding Device}" IsReadOnly="True" Width="170"/>
+                                <DataGridTextColumn Header="Control" Binding="{Binding Control}" IsReadOnly="True" Width="90"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" IsReadOnly="True" Width="70"/>
+                                <DataGridTextColumn Header="MIDI" Binding="{Binding Message}" IsReadOnly="True" Width="120"/>
+                                <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- ================= ROUTING MATRIX ================= -->
+            <TabItem Header="Routing Matrix" Padding="14,8">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Tpl.Header}"
+                               Text="ASIO INPUTS (rows) → DESK CHANNELS (columns). Float gain per crosspoint (0 = off, 1 = unity). Type a value or use the mouse wheel. Stored in routing_matrix[input][output]."/>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <Grid x:Name="MatrixGrid"/>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ================= PROJECT FILE ================= -->
+            <TabItem Header="Project File" Padding="14,8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="nexus-projectfile-fmt v4" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                        <Button Content="Open…"/>
+                        <Button Content="Save"/>
+                        <Button Content="Save As…"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding ProjectFields}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Field" Binding="{Binding Name}" IsReadOnly="True" Width="240"/>
+                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" IsReadOnly="True" Width="70"/>
+                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="260"/>
+                            <DataGridTextColumn Header="Description" Binding="{Binding Description}" IsReadOnly="True" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+
+        <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" Background="#FF3F3F46"/>
+        <tpl:ConsoleDock Grid.Row="2"/>
+    </Grid>
+</Window>

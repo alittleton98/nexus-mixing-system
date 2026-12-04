@@ -4,14 +4,14 @@
 #include "NexusCommon.h"
 #include <filesystem>
 #if NEXUS_PLATFORM_WINDOWS
-	#ifndef NOMINMAX
-		#define NOMINMAX
-	#endif
-	#include <windows.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 
 #ifndef NMS_PYTHON_HOME_REL
-	#define NMS_PYTHON_HOME_REL "python"
+#define NMS_PYTHON_HOME_REL "python"
 #endif
 
 inline std::filesystem::path NexusExecutableDirectory()

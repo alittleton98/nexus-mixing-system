@@ -1,0 +1,27 @@
+<UserControl x:Class="NexusMixingSystem.ConsoleDock"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:app="clr-namespace:NexusMixingSystem"
+             mc:Ignorable="d" d:DesignHeight="160" d:DesignWidth="800">
+    <!--
+        Existing CommandLineControl (stdout capture) + an input row that mirrors NexusCLI's grammar:
+            core <fn> | soundengine <fn> | server <fn> | hot-reload
+    -->
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="4,0,4,4">
+            <ComboBox x:Name="TargetBox" DockPanel.Dock="Left" Width="110" SelectedIndex="0" Margin="0,0,4,0">
+                <ComboBoxItem Content="core"/>
+                <ComboBoxItem Content="soundengine"/>
+                <ComboBoxItem Content="server"/>
+            </ComboBox>
+            <Button DockPanel.Dock="Right" Content="Hot Reload" Click="HotReload_Click" ToolTip="Recompile core script (hot-reload)"/>
+            <Button DockPanel.Dock="Right" Content="Send" Click="Send_Click" IsDefault="False"/>
+            <TextBox x:Name="InputBox" FontFamily="Consolas" Background="#FF0C0C0C" Foreground="#FFCCCCCC"
+                     CaretBrush="#FFCCCCCC" BorderBrush="#FF3F3F46" VerticalContentAlignment="Center"
+                     PreviewKeyDown="InputBox_PreviewKeyDown" ToolTip="Script function to call. Up/Down = history"/>
+        </DockPanel>
+        <app:CommandLineControl/>
+    </DockPanel>
+</UserControl>

@@ -1,0 +1,58 @@
+<UserControl x:Class="NexusMixingSystem.Templates.ChannelStripControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:tpl="clr-namespace:NexusMixingSystem.Templates"
+             mc:Ignorable="d" d:DesignHeight="600" d:DesignWidth="96" Width="96">
+    <!--
+        Classic top-to-bottom strip (DAW / Wwise / FMOD mixer order):
+        input patch -> inserts (VST3 slots) -> sends -> pan -> fader/meter -> M/S/SEL -> name.
+        DataContext = ChannelStripVM.
+    -->
+    <Border Style="{DynamicResource Tpl.Panel}" Padding="3">
+        <DockPanel>
+            <Border DockPanel.Dock="Top" Background="{Binding Color}" Height="4"/>
+
+            <!-- INPUT -->
+            <StackPanel DockPanel.Dock="Top" Margin="0,3">
+                <TextBlock Text="INPUT" Style="{DynamicResource Tpl.Header}" Margin="0"/>
+                <TextBlock Text="{Binding AsioChannels}" FontFamily="Consolas" FontSize="10"/>
+                <TextBlock Text="{Binding Config}" FontSize="10" Foreground="{DynamicResource Tpl.TextDim}"/>
+            </StackPanel>
+
+            <!-- INSERTS -->
+            <StackPanel DockPanel.Dock="Top" Margin="0,3">
+                <TextBlock Text="INSERTS" Style="{DynamicResource Tpl.Header}" Margin="0"/>
+                <ItemsControl ItemsSource="{Binding Inserts}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type tpl:InsertSlotVM}">
+                            <ToggleButton Content="{Binding Slot}" IsChecked="{Binding Enabled}" ToolTip="{Binding Plugin}"
+                                          FontSize="10" Padding="2,1" HorizontalContentAlignment="Left"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- SENDS -->
+            <StackPanel DockPanel.Dock="Top" Margin="0,3">
+                <TextBlock Text="SENDS" Style="{DynamicResource Tpl.Header}" Margin="0"/>
+                <ItemsControl ItemsSource="{Binding Sends}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type tpl:SendVM}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding Target}" Width="34" FontSize="9" VerticalAlignment="Center"/>
+                                <Slider Minimum="-60" Maximum="10" Value="{Binding Level}" ToolTip="{Binding Level}"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <TextBlock DockPanel.Dock="Top" Text="{Binding OutputTarget, StringFormat=→ {0}}" FontSize="10"
+                       Foreground="{DynamicResource Tpl.TextDim}" Margin="0,2,0,4"/>
+
+            <tpl:FaderBlock/>
+        </DockPanel>
+    </Border>
+</UserControl>
