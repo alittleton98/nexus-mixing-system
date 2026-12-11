@@ -179,9 +179,9 @@ if (WIN32)
 	set(NMS_PYTHON_EXE "${NMS_PYTHON_ROOT}/python.exe")
 else()
 	set(NMS_PYTHON_EXE "${NMS_PYTHON_ROOT}/bin/python3")
-	# Binaries in <bin> find libpython in <bin>/python/lib
-	set(CMAKE_BUILD_RPATH   "$ORIGIN/python/lib")
-	set(CMAKE_INSTALL_RPATH "$ORIGIN/python/lib")
+	# Binaries in <bin> find libpython in <bin>/python/lib and the FFmpeg libraries next to themselves
+	set(CMAKE_BUILD_RPATH   "$ORIGIN;$ORIGIN/python/lib")
+	set(CMAKE_INSTALL_RPATH "$ORIGIN;$ORIGIN/python/lib")
 endif()
 if (NOT EXISTS "${NMS_PYTHON_EXE}")
 	message(FATAL_ERROR "Bundled Python not found at ${NMS_PYTHON_EXE}")
@@ -275,6 +275,8 @@ FetchContent_Declare(
 	GIT_REPOSITORY	https://github.com/thestk/rtmidi.git
 	GIT_TAG			master
 )
+# Static so it links straight into the modules that use it instead of shipping another shared library
+set(RTMIDI_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(rtmidi)
 
 FetchContent_Declare( 
@@ -291,6 +293,52 @@ if (NOT WIN32)
 endif()
 FetchContent_MakeAvailable(vst3sdk)
 smtg_enable_vst3_sdk()
+
+# FFmpeg (libavformat / libavcodec / libswscale / libswresample / libavutil) is the decoding foundation of the video engine.
+# FFmpeg's autotools build can't be driven from CMake with MSVC, so the prebuilt LGPL shared libraries from
+# BtbN/FFmpeg-Builds are fetched instead. The "latest" tag floats within the release branch (patch updates only);
+# its dated autobuild tags expire, so they can't be pinned.
+# LGPL: keep the lgpl (not gpl / nonfree) variant and link it dynamically
+set(NMS_FFMPEG_BRANCH "9.1" CACHE STRING "FFmpeg release branch to bundle (BtbN/FFmpeg-Builds)")
+if (WIN32)
+	set(_ffmpeg_asset "ffmpeg-n${NMS_FFMPEG_BRANCH}-latest-win64-lgpl-shared-${NMS_FFMPEG_BRANCH}.zip")
+else()
+	set(_ffmpeg_asset "ffmpeg-n${NMS_FFMPEG_BRANCH}-latest-linux64-lgpl-shared-${NMS_FFMPEG_BRANCH}.tar.xz")
+endif()
+FetchContent_Declare(ffmpeg
+	URL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/${_ffmpeg_asset}"
+	DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(ffmpeg)
+if (NOT EXISTS "${ffmpeg_SOURCE_DIR}/include/libavformat/avformat.h")
+	message(FATAL_ERROR "FFmpeg headers not found in ${ffmpeg_SOURCE_DIR}")
+endif()
+
+# One imported target per FFmpeg library, collected in nms_ffmpeg
+add_library(nms_ffmpeg INTERFACE)
+set(NMS_FFMPEG_RUNTIME_FILES "")
+foreach(_component avformat avcodec swscale swresample avutil)
+	add_library(FFmpeg::${_component} SHARED IMPORTED)
+	set_target_properties(FFmpeg::${_component} PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${ffmpeg_SOURCE_DIR}/include")
+	if (WIN32)
+		file(GLOB _runtime "${ffmpeg_SOURCE_DIR}/bin/${_component}-*.dll")
+		set_target_properties(FFmpeg::${_component} PROPERTIES
+			IMPORTED_IMPLIB "${ffmpeg_SOURCE_DIR}/lib/${_component}.lib"
+			IMPORTED_LOCATION "${_runtime}")
+	else()
+		file(GLOB _runtime "${ffmpeg_SOURCE_DIR}/lib/lib${_component}.so*")
+		set_target_properties(FFmpeg::${_component} PROPERTIES IMPORTED_LOCATION "${ffmpeg_SOURCE_DIR}/lib/lib${_component}.so")
+	endif()
+	if (NOT _runtime)
+		message(FATAL_ERROR "FFmpeg ${_component} runtime library not found in ${ffmpeg_SOURCE_DIR}")
+	endif()
+	list(APPEND NMS_FFMPEG_RUNTIME_FILES ${_runtime})
+	target_link_libraries(nms_ffmpeg INTERFACE FFmpeg::${_component})
+endforeach()
+# The runtime libraries sit next to the modules, like the bundled Python
+add_custom_target(nms_ffmpeg_runtime
+	COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${NMS_FFMPEG_RUNTIME_FILES} "${NMS_BIN_DIR}"
+	COMMENT "Bundling FFmpeg ${NMS_FFMPEG_BRANCH} into <bin>")
+add_dependencies(nms_ffmpeg nms_ffmpeg_runtime)
 
 
 if (WIN32)
@@ -309,20 +357,88 @@ else()
 endif()
 endif()
 
-# The VST3 hosting module loader is platform specific
+# The VST3 hosting module loader is platform specific (sdk_hosting does not include it)
 if (WIN32)
 	set(VST3_MODULE_SOURCE "${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/hosting/module_win32.cpp")
+	set(WWISE_PLATFORM_SAMPLE_DIR "Win32")
+	set(WWISE_LIB_PATH "${WWISE_LIB_PATH_WIN}")
+	set(NMS_PLATFORM_LIBRARIES "")
 else()
 	set(VST3_MODULE_SOURCE "${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/hosting/module_linux.cpp")
+	set(WWISE_PLATFORM_SAMPLE_DIR "POSIX")
+	set(WWISE_LIB_PATH "${WWISE_LIB_PATH_LNX}")
 	find_package(Threads REQUIRED)
+	set(NMS_PLATFORM_LIBRARIES ${CMAKE_DL_LIBS} Threads::Threads)
 endif()
 
+# Every module is built as a shared library as well as a static one, so all code must be position independent
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+
+# ---- Sound engine third party code: ASIO host, VST3 module loader and the Wwise sample integration.
+# Built once as an OBJECT library and linked into nms_soundengine and nms_soundengine_static, so it is
+# compiled once instead of once per module and per library kind. Its include directories, defines and
+# link libraries are PUBLIC because NexusSoundEngine.h includes the ASIO, VST3 and Wwise headers.
+add_library(nms_soundengine_thirdparty OBJECT
+	${ASIOSDK_SOURCE}
+	${VST3_MODULE_SOURCE}
+	${WWISE_INTEGRATION_SOURCES}
+	${WWISE_PLATFORM_SOURCES}
+)
+target_include_directories(nms_soundengine_thirdparty PUBLIC
+	${ASIOSDK_INCLUDE_DIRS}
+	"${WWISE_INCLUDE_PATH}"
+	"${WWISE_SAMPLE_PATH}"
+	"${WWISE_SAMPLE_PATH}/SoundEngine/Common"
+	"${WWISE_SAMPLE_PATH}/SoundEngine/${WWISE_PLATFORM_SAMPLE_DIR}"
+)
+# sdk_hosting brings sdk_common, base and pluginterfaces with it
+target_link_libraries(nms_soundengine_thirdparty PUBLIC sdk_hosting)
+target_compile_features(nms_soundengine_thirdparty PUBLIC cxx_std_20)
+# Selects the double based ASIOSampleRate / ASIOSamples types. Must match between the ASIO sources and every includer
+target_compile_definitions(nms_soundengine_thirdparty PUBLIC IEEE754_64FLOAT=1)
+# The VST3 SDK headers require DEVELOPMENT or RELEASE when neither _DEBUG nor NDEBUG is defined (non-MSVC)
+if (NOT WIN32)
+	target_compile_definitions(nms_soundengine_thirdparty PUBLIC $<IF:$<CONFIG:Debug>,DEVELOPMENT=1,RELEASE=1>)
+endif()
+
+# Wwise libraries. Use the Profile libraries in Release because we need to be able to communicate with the Sound Engine
+if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+	message(FATAL_ERROR "Unsupported architecture. Chaotic pointer size")
+endif()
+if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+	set(WWISE_LIB_CONFIG "Debug")
+elseif (CMAKE_BUILD_TYPE STREQUAL "Release")
+	set(WWISE_LIB_CONFIG "Profile")
+else()
+	message(FATAL_ERROR "Unsupported build configuration. Use Debug or Release")
+endif()
+if (WIN32)
+	file(GLOB WWISE_LIBS "${WWISE_LIB_PATH}/${WWISE_LIB_CONFIG}/lib/*.lib")
+	target_link_libraries(nms_soundengine_thirdparty PUBLIC ${WWISE_LIBS} ws2_32)
+else()
+	file(GLOB WWISE_LIBS "${WWISE_LIB_PATH}/${WWISE_LIB_CONFIG}/lib/*.a")
+	if (WWISE_LIBS)
+		# The Wwise static libraries reference each other, so let the linker rescan them
+		string(REPLACE ";" "," WWISE_LIBS_GROUP "${WWISE_LIBS}")
+		target_link_libraries(nms_soundengine_thirdparty PUBLIC "$<LINK_GROUP:RESCAN,${WWISE_LIBS_GROUP}>")
+	endif()
+endif()
+list(LENGTH WWISE_LIBS WWISE_LIB_COUNT)
+message(STATUS "Linking ${WWISE_LIB_COUNT} Wwise ${WWISE_LIB_CONFIG} libraries from ${WWISE_LIB_PATH}/${WWISE_LIB_CONFIG}/lib")
 
 
 # Each nms_<name> builds as a SHARED lib (dll + import lib, used by the C# app) and as a
 # STATIC lib (nms_<name>_static, linked into the server) from the same sources.
+# Other modules are named without the nms_ prefix. The SHARED lib links the other modules' SHARED libs and the
+# STATIC lib links their STATIC libs, so every module (and its global singleton) exists exactly once per process.
+#   DEPENDS           modules whose headers this module's public headers include (PUBLIC)
+#   PRIVATE_DEPENDS   modules only this module's sources use (PRIVATE)
+#   LIBRARIES         non module targets this module's public headers need (PUBLIC)
+#   PRIVATE_LIBRARIES non module targets only this module's sources use (PRIVATE)
+# Any remaining arguments are extra source files.
 function(nms_add_library name class)
+	cmake_parse_arguments(PARSE_ARGV 2 NMS "" "" "DEPENDS;PRIVATE_DEPENDS;LIBRARIES;PRIVATE_LIBRARIES")
 	file(GLOB_RECURSE MODULE_SOURCE_FILES
 	"src/${name}/private/*.cpp"
 	)
@@ -334,19 +450,16 @@ function(nms_add_library name class)
 		src/${name}/public/${class}.h
 		${MODULE_SOURCE_FILES}
 		${MODULE_HEADER_FILES}
-		${ARGN}
-		${ASIOSDK_SOURCE} 
-		${VST3_MODULE_SOURCE}
+		${NMS_UNPARSED_ARGUMENTS}
 	)
-	string(TOLOWER "${class}" class_lower)
-	pybind11_add_module(${class_lower}pymodule src/${name}/private/${class}.cpp)
-	target_link_libraries(${class_lower}pymodule PRIVATE nms_python)
+	string(TOUPPER "${name}" name_upper)
 	foreach(kind SHARED STATIC)
-		set(target nms_${name})
-		string(TOUPPER "${name}" name_upper)
 		if ("${kind}" STREQUAL "STATIC")
-			set(target nms_${name}_static)
+			set(suffix "_static")
+		else()
+			set(suffix "")
 		endif()
+		set(target nms_${name}${suffix})
 
 		add_library(${target} ${kind} ${sources})
 
@@ -357,34 +470,27 @@ function(nms_add_library name class)
 		endif()
 
 		target_include_directories(${target}
-			PUBLIC  
-			${CMAKE_CURRENT_SOURCE_DIR}/src/${name}/public
-			${CMAKE_CURRENT_SOURCE_DIR}/src
-			"${CMAKE_CURRENT_SOURCE_DIR}/src"
-			${ASIOSDK_INCLUDE_DIRS}
-			"${rtmidi_SOURCE_DIR}"
-			"${simpleini_SOURCE_DIR}"
-			"${vst3sdk_SOURCE_DIR}"
-			"${rapidjson_SOURCE_DIR}/include"
+			PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/src/${name}/public
+					${CMAKE_CURRENT_SOURCE_DIR}/src
 			PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/${name}/private
 		)
+
+		# Module to module links, matched to this library's kind
+		set(public_modules ${NMS_DEPENDS})
+		set(private_modules ${NMS_PRIVATE_DEPENDS})
+		list(TRANSFORM public_modules REPLACE "^(.+)$" "nms_\\1${suffix}")
+		list(TRANSFORM private_modules REPLACE "^(.+)$" "nms_\\1${suffix}")
+		target_link_libraries(${target}
+			PUBLIC  ${public_modules} ${NMS_LIBRARIES}
+			PRIVATE ${private_modules} ${NMS_PRIVATE_LIBRARIES}
+		)
+
 		set_target_properties(${target} PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}")
 		set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
 		set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-		target_link_libraries(${target} PRIVATE 
-		pybind11::embed 
-		sdk_hosting
-		base
-		pluginterfaces
-		sdk_common
-		)
-		if (UNIX)
-			target_link_libraries(${target} PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
-		endif()
-		target_link_libraries(${target} PRIVATE nms_python)
 		target_compile_features(${target} PUBLIC cxx_std_20)
 		target_compile_definitions(${target} PRIVATE NEXUS_SCRIPT_MODULE_ID=nms_${name})
-		
+
 		target_compile_definitions(${target} PUBLIC "SCRIPT_OUTPUT_DIRECTORY=R\"(${SCRIPT_DIRECTORY})\"")
 		target_compile_definitions(${target} PRIVATE "DEFAULT_SCRIPT_PATH=R\"(${SCRIPT_DIRECTORY}${SCRIPT_DEFAULT_NAME}${SCRIPT_FILE_EXTENSION})\"")
 		set(PYTHON_EXECUTABLE "${NMS_PYTHON_EXE}")
@@ -400,22 +506,41 @@ function(nms_add_library name class)
 		endif()
 	endforeach()
 	set_target_properties(nms_${name} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+	# Python module built from the module's main source. Include directories and dependencies come from the static lib
+	string(TOLOWER "${class}" class_lower)
+	pybind11_add_module(${class_lower}pymodule src/${name}/private/${class}.cpp)
+	# It compiles the module's own source, so it also needs the module's private libraries
+	target_link_libraries(${class_lower}pymodule PRIVATE nms_${name}_static ${NMS_PRIVATE_LIBRARIES})
 endfunction()
 
-nms_add_library(soundengine NexusSoundEngine)
-nms_add_library(controlsurface NexusControlSurface)
-nms_add_library(network NexusNetwork)
-nms_add_library(common NexusCommon )
-
-target_include_directories(nms_soundengine PUBLIC "${WWISE_INCLUDE_PATH}" "${WWISE_SAMPLE_PATH}" "${WWISE_SAMPLE_PATH}/SoundEngine/Common")
-target_include_directories(nms_soundengine_static PUBLIC "${WWISE_INCLUDE_PATH}" "${WWISE_SAMPLE_PATH}" "${WWISE_SAMPLE_PATH}/SoundEngine/Common")
-target_sources(nms_soundengine PUBLIC ${WWISE_INTEGRATION_SOURCES} ${WWISE_PLATFORM_SOURCES} )
-target_sources(nms_soundengine_static PUBLIC ${WWISE_INTEGRATION_SOURCES} ${WWISE_PLATFORM_SOURCES})
-target_link_libraries(nms_soundengine_static PRIVATE nms_common_static)
-target_link_libraries(nms_soundengine PRIVATE nms_common)
-
-target_link_libraries(nms_network_static PRIVATE nms_common_static)
-target_link_libraries(nms_network PRIVATE nms_common)
+# Module dependency graph:
+#   common       <- every other module (NexusScriptModule, NexusCore, the embedded Python runtime)
+#   soundengine  <- transport
+#   videoengine  <- transport
+#   network, controlsurface and transport are not depended on by other modules
+# pybind11::embed and nms_python are PUBLIC on common because NexusCommon.h includes the pybind11 headers;
+# every module and executable gets them through common.
+nms_add_library(common NexusCommon
+	LIBRARIES pybind11::embed nms_python ${NMS_PLATFORM_LIBRARIES})
+nms_add_library(network NexusNetwork
+	DEPENDS common)
+nms_add_library(controlsurface NexusControlSurface
+	DEPENDS common
+	LIBRARIES rtmidi)
+# NexusSoundEngine.h includes the ASIO, VST3, Wwise and RtMidi headers, so they are PUBLIC
+nms_add_library(soundengine NexusSoundEngine
+	DEPENDS common
+	LIBRARIES nms_soundengine_thirdparty rtmidi)
+# FFmpeg is PRIVATE: NexusVideoEngine.h only exposes the engine's own types
+nms_add_library(videoengine NexusVideoEngine
+	DEPENDS common
+	PRIVATE_LIBRARIES nms_ffmpeg)
+# The transport drives playback on the sound and video engines. NexusTransport.h only forward declares the
+# engines, so they stay PRIVATE and the ASIO / VST3 / Wwise headers do not leak to transport consumers
+nms_add_library(transport NexusTransport
+	DEPENDS common
+	PRIVATE_DEPENDS soundengine videoengine)
 
 
 
@@ -485,7 +610,7 @@ elseif (DOTNET_EXECUTABLE)
       <Output TaskParameter="ConsoleOutput" PropertyName="NmsVsInstallPath" />
     </Exec>
     <Error Condition="'$(NmsVsInstallPath)' == ''" Text="Visual Studio with the C++ toolset was not found (vswhere)." />
-    <Exec Command="call &quot;$(NmsVsInstallPath)\VC\Auxiliary\Build\vcvars64.bat&quot; &gt;nul &amp;&amp; cmake --build &quot;$(NmsCMakeBuildDir)&quot; --target nms_common nms_network nms_controlsurface nms_soundengine" />
+    <Exec Command="call &quot;$(NmsVsInstallPath)\VC\Auxiliary\Build\vcvars64.bat&quot; &gt;nul &amp;&amp; cmake --build &quot;$(NmsCMakeBuildDir)&quot; --target nms_common nms_network nms_controlsurface nms_soundengine nms_videoengine nms_transport" />
   </Target>
 
   <!-- Output goes to out\build; remove the stray bin directory MSBuild creates -->
@@ -505,7 +630,7 @@ if (WIN32)
 else()
 	add_executable(NexusMixingCLI "src/command-line-interface/NexusCLI.cpp")
 endif()
-target_include_directories(NexusMixingCLI PUBLIC
+target_include_directories(NexusMixingCLI PRIVATE
  "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
@@ -518,58 +643,23 @@ elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
 else()
 	message(FATAL_ERROR "Unsupported build configuration. Use Debug or Release")
 endif()
+target_compile_definitions(NexusMixingCLI PRIVATE IEEE754_64FLOAT=1)
 
+# The server hosts every module. Include directories, the Wwise / VST3 / ASIO dependencies, pybind11 and the
+# bundled Python runtime all arrive through the modules' PUBLIC usage requirements
 target_link_libraries(NexusMixingCLI PRIVATE
 	nms_common_static
-	nms_soundengine_static
-	nms_controlsurface_static
 	nms_network_static
-	pybind11::embed
-	nms_python
+	nms_controlsurface_static
+	nms_soundengine_static
+	nms_videoengine_static
+	nms_transport_static
 )
 
 # Pre-build step (intentionally empty)
 add_custom_command(TARGET NexusMixingCLI PRE_BUILD
 	COMMAND "${CMAKE_COMMAND}" -E true
 )
-
-if(NOT WIN32)
-	# Wwise libs / winsock are Windows only
-elseif(CMAKE_SIZEOF_VOID_P EQUAL 8) 
-	if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-		file(GLOB WWISE_LIBS "${WWISE_LIB_PATH_WIN}/Debug/lib/*.lib")
-		foreach (libfile IN LISTS WWISE_LIBS)
-			message(STATUS "Linking Debug Wwise libs to Debug configuration: ${libfile}")
-		endforeach()
-		target_link_libraries(nms_soundengine_static PRIVATE ${WWISE_LIBS} ws2_32)
-		target_link_libraries(nms_soundengine PRIVATE ${WWISE_LIBS} ws2_32)
-	# Use Profile configuration because we need to be able to communicate with the Sound Engine
-	elseif(CMAKE_BUILD_TYPE STREQUAL "Release")	
-		file(GLOB WWISE_LIBS "${WWISE_LIB_PATH_WIN}/Profile/lib/*.lib")
-		target_link_libraries(nms_soundengine_static PRIVATE ${WWISE_LIBS} ws2_32)
-		target_link_libraries(nms_soundengine PRIVATE ${WWISE_LIBS} ws2_32)
-	else()
-		message(FATAL_ERROR "Unsupported build configuration. Use Debug or Release")
-	endif()
-else()
-	message(FATAL_ERROR "Unsupported architecture. Chaotic pointer size")
-endif()
-
-target_compile_definitions(NexusMixingCLI PRIVATE IEEE754_64FLOAT=1)
-# The VST3 SDK headers require DEVELOPMENT or RELEASE when neither _DEBUG nor NDEBUG is defined (non-MSVC)
-if (NOT WIN32)
-	target_compile_definitions(NexusMixingCLI PRIVATE $<IF:$<CONFIG:Debug>,DEVELOPMENT=1,RELEASE=1>)
-endif()
-
-if (WIN32)
-	target_include_directories(nms_soundengine_static PRIVATE "${WWISE_SAMPLE_PATH}/SoundEngine/Win32")
-	target_include_directories(nms_soundengine PRIVATE "${WWISE_SAMPLE_PATH}/SoundEngine/Win32")
-	target_include_directories(NexusMixingCLI PRIVATE "${WWISE_SAMPLE_PATH}/SoundEngine/Win32")
-elseif(UNIX)
-	target_include_directories(nms_soundengine_static PRIVATE "${WWISE_SAMPLE_PATH}/SoundEngine/POSIX")
-	target_include_directories(nms_soundengine PRIVATE "${WWISE_SAMPLE_PATH}/SoundEngine/POSIX")
-	target_include_directories(NexusMixingCLI PRIVATE "${WWISE_SAMPLE_PATH}/SoundEngine/POSIX")	
-endif()
 
 
 # Linux: provision the default user script the CLI loads when no script path is given
@@ -578,20 +668,5 @@ if (UNIX)
 	if (NOT EXISTS "${NMS_DEFAULT_SCRIPT_DEST}")
 		file(MAKE_DIRECTORY "${SCRIPT_DIRECTORY}")
 		file(COPY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/default_nms_script.py" "${NMS_DEFAULT_SCRIPT_DEST}")
-	endif()
-	if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-		file(GLOB WWISE_LIBS "${WWISE_LIB_PATH_LNX}/Debug/lib/*.lib")
-		foreach (libfile IN LISTS WWISE_LIBS)
-			message(STATUS "Linking Debug Wwise libs to Debug configuration: ${libfile}")
-		endforeach()
-		target_link_libraries(nms_soundengine_static PRIVATE ${WWISE_LIBS} ws2_32)
-		target_link_libraries(nms_soundengine PRIVATE ${WWISE_LIBS} ws2_32)
-	# Use Profile configuration because we need to be able to communicate with the Sound Engine
-	elseif(CMAKE_BUILD_TYPE STREQUAL "Release")	
-		file(GLOB WWISE_LIBS "${WWISE_LIB_PATH_LNX}/Profile/lib/*.lib")
-		target_link_libraries(nms_soundengine_static PRIVATE ${WWISE_LIBS} ws2_32)
-		target_link_libraries(nms_soundengine PRIVATE ${WWISE_LIBS} ws2_32)
-	else()
-		message(FATAL_ERROR "Unsupported build configuration. Use Debug or Release")
 	endif()
 endif()
