@@ -39,7 +39,7 @@
       <Output TaskParameter="ConsoleOutput" PropertyName="NmsVsInstallPath" />
     </Exec>
     <Error Condition="'$(NmsVsInstallPath)' == ''" Text="Visual Studio with the C++ toolset was not found (vswhere)." />
-    <Exec Command="call &quot;$(NmsVsInstallPath)\VC\Auxiliary\Build\vcvars64.bat&quot; &gt;nul &amp;&amp; cmake --build &quot;$(NmsCMakeBuildDir)&quot; --target nms_common nms_network nms_controlsurface nms_soundengine" />
+    <Exec Command="call &quot;$(NmsVsInstallPath)\VC\Auxiliary\Build\vcvars64.bat&quot; &gt;nul &amp;&amp; cmake --build &quot;$(NmsCMakeBuildDir)&quot; --target nms_common nms_network nms_controlsurface nms_soundengine nms_videoengine nms_transport" />
   </Target>
 
   <!-- Output goes to out\build; remove the stray bin directory MSBuild creates -->
